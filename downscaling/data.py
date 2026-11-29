@@ -150,3 +150,25 @@ def score(pred, true, times, clim, scored_only: bool = True) -> tuple[float, np.
     num = rmse(pred[keep], true[keep])
     den = rmse(clim[h[keep]], true[keep])
     return float(1 - (num / den).mean()), num, den
+
+
+def paired_bootstrap(pred_a, pred_b, true, times, clim, n: int = 2000, seed: int = 0) -> dict:
+    """Day-block bootstrap of score(a) - score(b) on the same validation hours.
+
+    Errors of consecutive hours are strongly correlated, so whole UTC days are resampled. Both
+    models are scored on the same resampled days, which removes the day-to-day noise they share:
+    a difference far below the fold-to-fold spread (~0.02) can still be told from zero.
+    Returns the observed difference, its 90 % interval and the share of resamples where a wins.
+    """
+    h = hour(times)
+    keep = h % SCORED_EVERY == 0
+    day = day_index(np.asarray(times)[keep])
+    y = true[keep]
+    sse = lambda p: np.stack([((p[day == q] - y[day == q]) ** 2).sum((0, 1, 2)) for q in np.unique(day)])
+    a, b, c = sse(pred_a[keep]), sse(pred_b[keep]), sse(clim[h[keep]])      # (days, 4)
+    diff = lambda i: float((np.sqrt(b[i].sum(0) / c[i].sum(0)) - np.sqrt(a[i].sum(0) / c[i].sum(0))).mean())
+    rng = np.random.default_rng(seed)
+    days = len(a)
+    boot = np.array([diff(rng.integers(0, days, days)) for _ in range(n)])
+    lo, hi = np.quantile(boot, [0.05, 0.95])
+    return {"delta": diff(np.arange(days)), "lo": float(lo), "hi": float(hi), "p_better": float((boot > 0).mean())}
