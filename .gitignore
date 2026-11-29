@@ -18,3 +18,9 @@ venv/
 # Claves y entorno
 .env
 kaggle.json
+
+# Kaggle submission files
+submissions/
+
+# Cached intermediate results
+cache/
