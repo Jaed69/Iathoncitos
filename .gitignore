@@ -25,3 +25,7 @@ submissions/
 
 # Cached intermediate results
 cache/
+
+# Package copy written by the submission notebook
+train/downscaling/
+train/submission.csv
