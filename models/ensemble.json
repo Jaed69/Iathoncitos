@@ -6,6 +6,7 @@
   0.3
  ],
  "ridge_rank": 600,
+ "wind_rank": 300,
  "nets": [
   {
    "file": "net_local5_s0.pt",
@@ -23,8 +24,8 @@
    }
   },
   {
-   "file": "net_local5_s1.pt",
-   "name": "local5",
+   "file": "net_local5wf_s1.pt",
+   "name": "local5wf",
    "base": "local",
    "seed": 1,
    "config": {
@@ -34,12 +35,13 @@
      0,
      -1,
      -2
-    ]
+    ],
+    "wind_feats": true
    }
   },
   {
-   "file": "net_local5_s2.pt",
-   "name": "local5",
+   "file": "net_local5day_s2.pt",
+   "name": "local5day",
    "base": "local",
    "seed": 2,
    "config": {
@@ -49,7 +51,8 @@
      0,
      -1,
      -2
-    ]
+    ],
+    "day_ctx": true
    }
   },
   {
@@ -130,8 +133,8 @@
    }
   },
   {
-   "file": "net_clim9_s1.pt",
-   "name": "clim9",
+   "file": "net_clim9wf_s1.pt",
+   "name": "clim9wf",
    "base": "clim",
    "seed": 1,
    "config": {
@@ -146,7 +149,8 @@
      -3,
      -4
     ],
-    "use_base": false
+    "use_base": false,
+    "wind_feats": true
    }
   }
  ],
@@ -166,6 +170,8 @@
   "use_base": true,
   "extra00": false,
   "use_slope": false,
+  "wind_feats": false,
+  "day_ctx": false,
   "epochs": 40,
   "bs": 32,
   "lr": 0.002,

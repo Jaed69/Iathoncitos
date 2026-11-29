@@ -6,9 +6,10 @@ and the ones the product loads. Written by `train/submission_notebook.ipynb`
 
 | File | Content |
 |---|---|
-| `linear.npz` | Linear base: ridge on the 5-hour GFS window (stored as a rank-600 SVD), per-pixel regressions (hour 00 and local base), hourly climatology, grid and relief |
-| `net_local5_s*.pt`, `net_local9_s*.pt` | U-Nets that correct the local base, 5- and 9-hour windows, 3 seeds each |
-| `net_clim9_s*.pt` | U-Nets that correct the hourly climatology, 9-hour window, 2 seeds |
+| `linear.npz` | Linear base: ridge on the 5-hour GFS window (stored as a rank-600 SVD), the wind ridge for U and V on the same window with nonlinear wind channels (rank-300 SVD), per-pixel regressions (hour 00 and local base), hourly climatology, grid and relief |
+| `net_local5_s0.pt`, `net_local9_s*.pt` | U-Nets that correct the local base, 5- and 9-hour windows |
+| `net_local5wf_s1.pt`, `net_local5day_s2.pt` | The 5-hour net with the nonlinear wind channels, and with the minimum, maximum and mean of the surrounding 24 h |
+| `net_clim9_s0.pt`, `net_clim9wf_s1.pt` | U-Nets that correct the hourly climatology, 9-hour window, without and with the wind channels |
 | `ensemble.json` | Members, their configuration and the blend weights |
 
 Load and predict:
