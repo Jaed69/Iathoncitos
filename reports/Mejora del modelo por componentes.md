@@ -112,6 +112,33 @@ Se implementaron y validaron las mejoras en la rama `feat/model-wind-features`. 
 
 **Receta nueva frente a la enviada** (ajuste, guardado, carga y predicción completos): base lineal 0.3894 → 0.3943, redes 0.4045 → 0.4070, **ensamble 0.4161 → 0.4189**. Diferencia pareada: +0.0036 [+0.0023, +0.0048] en `jun1` y +0.0020 [−0.0003, +0.0044] en `jun2`. Es una mejora real pero pequeña, coherente con la prueba del techo: unos +0.003, no un salto.
 
+## Más variables derivadas y deformaciones ligeras (2026-11-29)
+
+**Variables nuevas calculadas del mismo GFS**, probadas en el ridge (razón media en tres pliegues; negativo es mejor).
+
+| Grupo | Viento, sobre los 13 canales actuales (0.8235) | RH y T, sobre las 4 variables (0.5008) |
+|---|---|---|
+| Advección de T y de RH | −0.0027 | +0.0026 |
+| Dirección del viento (seno, coseno) y velocidad² | −0.0029 | +0.0070 |
+| Módulo del gradiente de T y RH, divergencia × velocidad | −0.0026 | +0.0015 |
+| RH × viento, RH × T | −0.0015 | +0.0024 |
+| Tendencia de 2 h × viento | −0.0009 | +0.0142 |
+| Depresión del punto de rocío y presión de vapor | +0.0060 | +0.0022 |
+| Todos los grupos juntos | −0.0046 | — |
+
+Para el viento siguen sumando, con rendimiento decreciente: todos juntos valen unos +0.002 de puntaje en el ridge y menos de +0.001 en la mezcla. Para RH y T ninguna variable derivada ayuda: la relación con GFS ya es casi lineal.
+
+**Deformaciones ligeras de la entrada de las redes** (comparación pareada dentro de la mezcla, jun1 / jun2):
+
+| Deformación | Resultado | Lectura |
+|---|---|---|
+| Desplazamiento espacial de hasta 0.3 celdas de GFS | −0.0057 / −0.0038 | Perjudica: la posición exacta respecto del relieve es información |
+| Corrimiento temporal de hasta 0.5 h | +0.0015 / +0.0020 | Único candidato; del tamaño del ruido entre semillas |
+| Omisión de cuadros (20 %) | +0.0001 / −0.0001 | Sin efecto |
+| Las tres juntas, 30 épocas | −0.0026 / +0.0011 | Sin ganancia |
+
+**Aumentar los datos con pseudo-pares** (promediar WRF para fabricar un GFS falso) no es viable aquí: el dominio de WRF cubre solo el 31 % × 47 % de la rejilla de GFS, así que la entrada completa no se puede reconstruir desde los objetivos.
+
 ## Qué esperar
 
 Si los experimentos 2 a 5 rinden en la mitad de sus rangos, la validación de junio pasaría de ~0.416 a ~0.43, que con la relación observada entre local y leaderboard equivale a ~0.515-0.52. Es alcanzar al grupo de cabeza (0.507-0.525), no una ventaja segura: el leaderboard público son ~10 días y el privado pesa el 70 %. La decisión que más protege el resultado final es la selección de los dos envíos con el criterio del experimento 1, no una técnica nueva.
