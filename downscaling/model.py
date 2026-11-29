@@ -34,18 +34,19 @@ class FiLMBlock(nn.Module):
 class DownscaleNet(nn.Module):
     def __init__(self, n_frames: int, static: torch.Tensor, grid: torch.Tensor, slope: torch.Tensor | None = None,
                  wc: int = 64, w: int = 64, emb: int = 32, n_map: int = 16, drop: float = 0.1,
-                 use_base: bool = True, n_extra: int = 0):
+                 use_base: bool = True, n_extra: int = 0, n_ch: int = 4):
         """static: (S, 70, 35) terrain features. grid: (70, 35, 2) WRF pixels in the GFS grid.
 
         slope: optional (2, 70, 35) terrain slope, used to build wind-over-terrain features.
         n_extra: extra coarse frames appended to the window (e.g. the 00 UTC frame of the day).
+        n_ch: channels per coarse frame (4 GFS variables plus any derived channel).
         """
         super().__init__()
         self.register_buffer("static", static[None])
         self.register_buffer("grid", grid[None])
         self.register_buffer("slope", slope[None] if slope is not None else None)
         self.use_base = use_base
-        cin_c = (n_frames + n_extra) * 4
+        cin_c = (n_frames + n_extra) * n_ch
         self.hour = nn.Embedding(24, emb)
         self.cblocks = nn.ModuleList([FiLMBlock(cin_c, wc, emb, drop), FiLMBlock(wc, wc, emb, drop),
                                       FiLMBlock(wc, wc, emb, drop)])
@@ -62,7 +63,7 @@ class DownscaleNet(nn.Module):
         nn.init.zeros_(self.head.bias)
 
     def forward(self, x, h, base=None, wind=None):
-        """x: (B, F, 17, 13, 4) normalised GFS frames. h: (B,) UTC hour. base: (B, 70, 35, 4)
+        """x: (B, F, 17, 13, n_ch) normalised GFS frames. h: (B,) UTC hour. base: (B, 70, 35, 4)
         normalised base prediction. wind: (B, 2, 17, 13) GFS wind at t in m/s (for terrain features).
         Returns the normalised residual (B, 70, 35, 4)."""
         B = x.shape[0]

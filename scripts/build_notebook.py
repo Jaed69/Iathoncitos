@@ -21,8 +21,8 @@ De la data oficial al `submission.csv` final, de principio a fin y **solo con la
 
 **Modelo.** Un ensamble de dos familias que se equivocan en cosas distintas:
 
-1. **Base lineal**: una regresión ridge que lleva la ventana completa del GFS (5 horas, todas las celdas) a cada píxel de 3 km, más una regresión por píxel para la hora 00 UTC (a esa hora el WRF se reinicia desde el GFS).
-2. **Redes U-Net** (8, con distintas semillas y ventanas de 5 y 9 horas) que corrigen una base simple usando el relieve y la hora del día.
+1. **Base lineal**: una regresión ridge que lleva la ventana completa del GFS (5 horas, todas las celdas) a cada píxel de 3 km, más una regresión por píxel para la hora 00 UTC (a esa hora el WRF se reinicia desde el GFS). El viento (U y V) sale de una segunda ridge que además recibe canales no lineales calculados del mismo GFS: velocidad, velocidad × viento, temperatura × viento, rango térmico de 24 h e índice de calma.
+2. **Redes U-Net** (8, con ventanas de 5 y 9 horas) que corrigen una base simple usando el relieve y la hora del día. No son solo semillas distintas: algunas reciben los canales de viento y otra el mínimo, máximo y media de las 24 h alrededor, porque redes con entradas distintas se equivocan en cosas distintas.
 
 La predicción final promedia las redes y las mezcla con la base lineal, con un peso por variable.
 

@@ -45,6 +45,12 @@ VARIANTS = {
     "local_l9": ("local", dict(use_base=True, epochs=20, lags=(4, 3, 2, 1, 0, -1, -2, -3, -4))),
     "local": ("local", dict(use_base=True, epochs=20)),
     "local_mix1": ("local", dict(use_base=True, epochs=20, mixup=1.0)),
+    "local_wf": ("local", dict(use_base=True, epochs=20, wind_feats=True)),
+    "local_day": ("local", dict(use_base=True, epochs=20, day_ctx=True)),
+    "local_wf_day": ("local", dict(use_base=True, epochs=20, wind_feats=True, day_ctx=True)),
+    "local_wf_slope": ("local", dict(use_base=True, epochs=20, wind_feats=True, use_slope=True)),
+    "local_l9_wf": ("local", dict(use_base=True, epochs=20, wind_feats=True, lags=(4, 3, 2, 1, 0, -1, -2, -3, -4))),
+    "sa_l9_wf": ("clim", dict(SA, wind_feats=True, lags=(4, 3, 2, 1, 0, -1, -2, -3, -4))),
     "ridge_e20": ("ridge", dict(use_base=True, epochs=20)),
     "ridge_mix1": ("ridge", dict(use_base=True, epochs=20, mixup=1.0)),
 }

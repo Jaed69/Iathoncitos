@@ -1,7 +1,8 @@
 """The final model: linear base + an ensemble of stand-alone U-Nets, blended per variable.
 
 Members
-- ridge: multi-output ridge on the 5-frame GFS window (global, linear, low variance).
+- ridge: multi-output ridge on the 5-frame GFS window (global, linear, low variance). U and V
+  come from a second ridge that also sees the nonlinear wind channels (features.wind_channels).
 - nets: U-Nets that correct a simple base ("clim" = hourly climatology, "local" = climatology +
   per-pixel OLS on the interpolated GFS). Several seeds are averaged: the seed variance is large.
 - hour 00 UTC always comes from the per-pixel OLS (it is the WRF initial condition).
@@ -17,16 +18,23 @@ from dataclasses import asdict
 import numpy as np
 import torch
 
-from . import data, linear, pipeline
+from . import data, features, linear, pipeline
 
 RIDGE_RANK = 600        # the ridge coefficient matrix is stored as a truncated SVD (173 MB -> 34 MB)
 # Weight of the ridge against the net ensemble for RH, T, U, V, chosen on the temporal folds.
 RIDGE_WEIGHT = (0.4, 0.6, 0.35, 0.3)
+WIND_RANK = 300         # rank of the stored wind ridge (13 channels -> a 14365 x 4900 matrix)
+WIND_LAM = 3.25e4       # ridge penalty of the wind ridge: the base 1e4 scaled by its channels (13 / 4)
+L5, L9 = (2, 1, 0, -1, -2), (4, 3, 2, 1, 0, -1, -2, -3, -4)
 RECIPE = [
-    # (name, base, config overrides, seeds)
-    ("local5", "local", dict(lags=(2, 1, 0, -1, -2)), (0, 1, 2)),
-    ("local9", "local", dict(lags=(4, 3, 2, 1, 0, -1, -2, -3, -4)), (0, 1, 2)),
-    ("clim9", "clim", dict(lags=(4, 3, 2, 1, 0, -1, -2, -3, -4), use_base=False), (0, 1)),
+    # (name, base, config overrides, seeds). Members differ in their inputs, not only in the seed:
+    # the errors of two seeds of one net correlate ~0.93, so extra seeds add little.
+    ("local5", "local", dict(lags=L5), (0,)),
+    ("local5wf", "local", dict(lags=L5, wind_feats=True), (1,)),
+    ("local5day", "local", dict(lags=L5, day_ctx=True), (2,)),
+    ("local9", "local", dict(lags=L9), (0, 1, 2)),
+    ("clim9", "clim", dict(lags=L9, use_base=False), (0,)),
+    ("clim9wf", "clim", dict(lags=L9, use_base=False, wind_feats=True), (1,)),
 ]
 NET_DEFAULTS = dict(epochs=20)
 
@@ -41,7 +49,11 @@ def _base_for(kind: str, linear_art: dict, inp: dict, static: dict) -> np.ndarra
     return linear.predict_local_base(linear_art["local"], pipeline.xi_of(inp, static), inp["t"])
 
 
-def fit(X, Y, times, static, recipe=RECIPE, log=print) -> dict:
+def _wind_window(X, times) -> np.ndarray:
+    return data.windows(features.wind_channels(X, times), times, pipeline.Config().lags)
+
+
+def fit(X, Y, times, static, recipe=RECIPE, log=print, wind_ridge: bool = True) -> dict:
     """Train every member on (X, Y). Returns the artifacts needed by `predict`."""
     cfg5 = pipeline.Config()
     inp5 = pipeline.build_inputs(X, times, cfg5)
@@ -53,6 +65,8 @@ def fit(X, Y, times, static, recipe=RECIPE, log=print) -> dict:
         "static": static,
         "nets": [],
     }
+    if wind_ridge:
+        art["ridge_uv"] = linear.fit_ridge(_wind_window(X, times), Y[..., 2:], times, WIND_LAM)
     for name, kind, over, seeds in recipe:
         cfg = member_config(over)
         inp = pipeline.build_inputs(X, times, cfg)
@@ -78,12 +92,15 @@ def predict(art: dict, X, times, static=None, ridge_weight=RIDGE_WEIGHT, parts: 
     cfg5 = pipeline.Config()
     inp5 = pipeline.build_inputs(X, times, cfg5)
     ridge = linear.predict_linear_base(art["ridge"], pipeline.window_of(inp5, cfg5), pipeline.xi_of(inp5, static), times)
+    if art.get("ridge_uv") is not None:                    # hour 00 keeps the per-pixel OLS
+        ridge[h != 0, ..., 2:] = linear.predict_ridge(art["ridge_uv"], _wind_window(X, times), times)[h != 0]
     inputs, preds = {}, []
     for net in art["nets"]:
         cfg = member_config(net["config"], net["seed"])
-        if cfg.lags not in inputs:
-            inputs[cfg.lags] = pipeline.build_inputs(X, times, cfg)
-        inp = inputs[cfg.lags]
+        key = (cfg.lags, cfg.wind_feats, cfg.day_ctx)
+        if key not in inputs:
+            inputs[key] = pipeline.build_inputs(X, times, cfg)
+        inp = inputs[key]
         preds.append(pipeline.predict_stage2(net, inp, _base_for(net["base"], art, inp, static), static, cfg))
     nets = np.mean(preds, 0)
     w = np.asarray(ridge_weight, np.float32)
@@ -91,6 +108,12 @@ def predict(art: dict, X, times, static=None, ridge_weight=RIDGE_WEIGHT, parts: 
     out[h == 0] = ridge[h == 0]                            # hour 00: per-pixel OLS on the interpolated GFS
     out[..., 0] = np.clip(out[..., 0], 0, 100)
     return (out, ridge, nets) if parts else out
+
+
+def _expand_ridge(z, prefix: str) -> dict:
+    ridge = {k[len(prefix):]: z[k] for k in z.files if k.startswith(prefix)}
+    ridge["coef"] = ridge.pop("coef_a") @ ridge.pop("coef_b")
+    return ridge
 
 
 def _compress_ridge(ridge: dict, rank: int) -> dict:
@@ -107,6 +130,8 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
     os.makedirs(folder, exist_ok=True)
     ridge = _compress_ridge(art["ridge"]["ridge"], rank)
     flat = {f"ridge_{k}": v for k, v in ridge.items()}
+    if art.get("ridge_uv") is not None:
+        flat.update({f"winduv_{k}": v for k, v in _compress_ridge(art["ridge_uv"], WIND_RANK).items()})
     flat.update({f"local_{k}": v for k, v in art["local"].items()})
     flat.update(ols00=art["ridge"]["ols00"], yclim=art["yclim"])
     flat.update({f"static_{k}": v for k, v in art["static"].items()})
@@ -119,7 +144,7 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
                     "stats": net["stats"]}, os.path.join(folder, fname))
         meta.append({"file": fname, "name": net["name"], "base": net["base"], "seed": net["seed"],
                      "config": {k: list(v) if isinstance(v, tuple) else v for k, v in net["config"].items()}})
-    json.dump({"ridge_weight": list(RIDGE_WEIGHT), "ridge_rank": rank, "nets": meta,
+    json.dump({"ridge_weight": list(RIDGE_WEIGHT), "ridge_rank": rank, "wind_rank": WIND_RANK, "nets": meta,
                "net_defaults": NET_DEFAULTS, "pipeline_defaults": {k: (list(v) if isinstance(v, tuple) else v)
                                                                  for k, v in asdict(pipeline.Config()).items()}},
               open(os.path.join(folder, "ensemble.json"), "w"), indent=1)
@@ -127,9 +152,8 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
 
 def load(folder: str) -> dict:
     z = np.load(os.path.join(folder, "linear.npz"))
-    ridge = {k[6:]: z[k] for k in z.files if k.startswith("ridge_")}
-    ridge["coef"] = ridge.pop("coef_a") @ ridge.pop("coef_b")
-    art = {"ridge": {"ridge": ridge, "ols00": z["ols00"]},
+    art = {"ridge": {"ridge": _expand_ridge(z, "ridge_"), "ols00": z["ols00"]},
+           "ridge_uv": _expand_ridge(z, "winduv_") if "winduv_coef_a" in z.files else None,
            "local": {k[6:]: z[k] for k in z.files if k.startswith("local_")}, "yclim": z["yclim"],
            "static": {k[7:]: z[k] for k in z.files if k.startswith("static_")}, "nets": []}
     meta = json.load(open(os.path.join(folder, "ensemble.json")))

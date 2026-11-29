@@ -1,7 +1,8 @@
-"""Static terrain descriptors derived only from the official DEM and grid coordinates."""
+"""Features derived only from the official data: terrain descriptors (DEM, grid) and GFS channels."""
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 from scipy.ndimage import uniform_filter
 
 PIXEL_M = 3000.0                 # WRF grid spacing
@@ -43,3 +44,44 @@ def slope_vectors(static: dict) -> np.ndarray:
     dem = static["dem"].astype(np.float64)
     dzdy, dzdx = np.gradient(dem, PIXEL_M)
     return (np.stack([dzdx, dzdy]) / 0.1).astype(np.float32)
+
+
+T_REF = 288.0                    # K, centre of the GFS 2 m temperature (keeps T * wind well scaled)
+CALM_SPEED = 3.0                 # m/s, e-folding speed of the calm index
+N_WIND = 9                       # channels added by `wind_channels`
+
+
+def rolling_stats(A: np.ndarray, times, half: int = 12) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Minimum, maximum and mean of A over the frames within +-`half` hours of each time.
+
+    Uses whatever frames exist in the window, so gaps and the ends of a sequence never fail.
+    """
+    ts = pd.to_datetime(np.asarray(times), format="%Y%m%d%H")
+    hrs = ((ts - ts.min()) / pd.Timedelta(hours=1)).to_numpy().astype(np.int64)
+    mn, mx, me = np.empty_like(A), np.empty_like(A), np.empty_like(A)
+    for i, k in enumerate(hrs):
+        w = A[np.abs(hrs - k) <= half]
+        mn[i], mx[i], me[i] = w.min(0), w.max(0), w.mean(0)
+    return mn, mx, me
+
+
+def wind_channels(X: np.ndarray, times) -> np.ndarray:
+    """Append nonlinear wind predictors to the GFS fields: (n, 17, 13, 4) -> (n, 17, 13, 4 + N_WIND).
+
+    GFS does not resolve the mountain wind, and the WRF response to the large-scale flow is not
+    linear in U and V. Added channels: speed, speed * (U, V) (drag-like terms), (T - T_REF) * (U, V),
+    the diurnal temperature range of the surrounding 24 h (a proxy of clear, stable conditions),
+    range * (U, V) and the calm index exp(-speed / CALM_SPEED) (decoupled drainage flows).
+    """
+    u, v = X[..., 2], X[..., 3]
+    s = np.hypot(u, v)
+    ta = X[..., 1] - T_REF
+    mn, mx, _ = rolling_stats(X[..., 1], times)
+    dtr = mx - mn
+    extra = [s, s * u, s * v, ta * u, ta * v, dtr, dtr * u, dtr * v, np.exp(-s / CALM_SPEED)]
+    return np.concatenate([X, np.stack(extra, -1)], -1).astype(np.float32)
+
+
+def day_context(X: np.ndarray, times) -> np.ndarray:
+    """(n, 3, ...) minimum, maximum and mean of the surrounding 24 h: the state of the whole WRF run."""
+    return np.stack(rolling_stats(X, times), 1)

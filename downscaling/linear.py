@@ -69,7 +69,7 @@ def predict_ridge(model: dict, W: np.ndarray, times) -> np.ndarray:
     dev = _dev()
     out = torch.tensor(A, device=dev) @ torch.tensor(model["coef"], device=dev)
     out = out.cpu().numpy() + model["my"]
-    return out.reshape(len(W), 70, 35, 4) + model["yclim"][h]
+    return out.reshape(len(W), 70, 35, -1) + model["yclim"][h]
 
 
 def fit_pixel_ols(Xi: np.ndarray, Y: np.ndarray) -> np.ndarray:

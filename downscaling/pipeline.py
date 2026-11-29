@@ -28,6 +28,8 @@ class Config:
     use_base: bool = True
     extra00: bool = False
     use_slope: bool = False
+    wind_feats: bool = False       # nonlinear wind channels as net inputs (features.wind_channels)
+    day_ctx: bool = False          # min / max / mean of the surrounding 24 h as extra coarse frames
     epochs: int = 40
     bs: int = 32
     lr: float = 2e-3
@@ -49,20 +51,28 @@ class Config:
 
 
 def build_inputs(X: np.ndarray, times, cfg: Config) -> dict:
-    """Windows and the interpolated t frame for a whole (unmasked) series."""
+    """Windows and the interpolated t frame for a whole (unmasked) series.
+
+    The first 4 channels are always the GFS variables; the linear models only read those.
+    """
+    if cfg.wind_feats:
+        X = features.wind_channels(X, times)
     W = data.windows(X, times, cfg.lags)
-    out = {"W": W, "t": np.asarray(times), "i0": cfg.lags.index(0)}
-    if cfg.extra00:
-        out["W"] = np.concatenate([W, X[data.same_day_frame(times)][:, None]], 1)
-    return out
+    extra = ([X[data.same_day_frame(times)][:, None]] if cfg.extra00 else []) + \
+            ([features.day_context(X, times)] if cfg.day_ctx else [])
+    return {"W": np.concatenate([W] + extra, 1), "t": np.asarray(times), "i0": cfg.lags.index(0)}
+
+
+def n_extra(cfg: Config) -> int:
+    return int(cfg.extra00) + 3 * int(cfg.day_ctx)
 
 
 def xi_of(inp: dict, static: dict) -> np.ndarray:
-    return data.interp(inp["W"][:, inp["i0"]], static)
+    return data.interp(inp["W"][:, inp["i0"], ..., :4], static)
 
 
 def window_of(inp: dict, cfg: Config) -> np.ndarray:
-    return inp["W"][:, :len(cfg.lags)]
+    return inp["W"][:, :len(cfg.lags), ..., :4]
 
 
 def oof_base(W, Xi, Y, times, cfg: Config) -> np.ndarray:
@@ -103,7 +113,7 @@ def make_model(cfg: Config, static: dict, dev: str) -> DownscaleNet:
     slope = torch.tensor(features.slope_vectors(static)) if cfg.use_slope else None
     return DownscaleNet(len(cfg.lags), torch.tensor(feats), torch.tensor(data.wrf_in_gfs_grid(static)), slope,
                         wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
-                        n_extra=int(cfg.extra00)).to(dev)
+                        n_extra=n_extra(cfg), n_ch=4 + features.N_WIND * int(cfg.wind_feats)).to(dev)
 
 
 def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None) -> dict:
@@ -123,7 +133,7 @@ def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None) 
         rsd_np = np.sqrt(0.5 * ph ** 2 + 0.5 * res.std(0) ** 2)
     floor = 0.05 * res.std((0, 1, 2))
     stats = {
-        "mu_x": window_of(inp, cfg).mean((0, 1, 2, 3)), "sd_x": window_of(inp, cfg).std((0, 1, 2, 3)),
+        "mu_x": inp["W"].mean((0, 1, 2, 3)), "sd_x": inp["W"].std((0, 1, 2, 3)),
         "yclim": yclim, "asd": (Y - yclim[h_np]).std((0, 1, 2)),
         "rsd": np.maximum(rsd_np, floor).astype(np.float32),          # (24, 70, 35, 4)
     }
