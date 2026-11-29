@@ -8,6 +8,14 @@ Convierte el pronóstico global del clima (GFS, ~27 km) en mapas de alta resoluc
 
 Este repositorio es la **plantilla de tu equipo**: tiene la estructura, el starter del modelo y un ejemplo de producto que ya corre. Las reglas completas están en las **bases** y el detalle de cómo participar, en la **Guía del participante**. Si hay una contradicción, prevalecen las bases.
 
+## Setup rápido del equipo (Iathoncitos)
+
+Cada integrante, una sola vez:
+
+1. En Kaggle: únete al equipo **Iathoncitos** (acepta la invitación) y acepta las reglas de la competencia.
+2. Crea **tu propio** token en https://www.kaggle.com/settings → *API* → *Create New Token* y guárdalo en `~/.kaggle/kaggle.json` (o exporta `KAGGLE_API_TOKEN`). Nunca lo subas al repo.
+3. Desde la raíz del repo: `bash scripts/setup.sh` (crea `.venv`, instala dependencias y baja la data a `data/`).
+
 ## 0. Crea el repositorio de tu equipo
 
 1. Arriba a la derecha, haz clic en **Use this template → Create a new repository**.
