@@ -23,7 +23,7 @@ Branch: `feat/frost-burn-alerts` (from `feat/kaggle-model-improvement`) · Deliv
 - [x] T4 (S6) inline — `app/verify.py`: frost detection skill of the model vs GFS interpolation on the jun2 validation fold (WRF truth) and night-time T error by hour -> `docs/data/verification.json`. Calibrated warning rules (L4).
 - [x] T5 (S1,S5,S6) inline — `app/build.py` + static site in `docs/` (Leaflet map, time selector, village cards, share button, replay scenarios, verification tab). Checked in Chrome on localhost: map, card, WhatsApp link, verification tab, no console errors.
 - [x] T6 (S5) inline — `.github/workflows/forecast.yml`: every 6 h builds `docs/data/live.json` and deploys `docs/` to GitHub Pages (no data commits). Risk: item 5 (CI/delivery). Not run: needs push + Pages source "GitHub Actions" (user decision).
-- [ ] T7 (S7) inline — README and REPORTE_PRODUCTO.md.
+- [x] T7 (S7) inline — README rewritten for the product; REPORTE_PRODUCTO.md answers the 6 questions with measured numbers (CPU inference 4.0 s / 28 h, 8 U-Nets x 1.49 M params). Team names, video link and Pages URL activation pending (team).
 
 Route evidence: one coherent product with a shared JSON contract between pipeline and site; units are sequential (site depends on the pipeline schema), so no parallel-writer reason. All inline.
 Forecast: ~1,200 authored lines.
