@@ -1,0 +1,192 @@
+{
+ "ridge_weight": [
+  0.4,
+  0.6,
+  0.35,
+  0.3
+ ],
+ "ridge_rank": 600,
+ "nets": [
+  {
+   "file": "net_local5_s0.pt",
+   "name": "local5",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     2,
+     1,
+     0,
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "file": "net_local5_s1.pt",
+   "name": "local5",
+   "base": "local",
+   "seed": 1,
+   "config": {
+    "lags": [
+     2,
+     1,
+     0,
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "file": "net_local5_s2.pt",
+   "name": "local5",
+   "base": "local",
+   "seed": 2,
+   "config": {
+    "lags": [
+     2,
+     1,
+     0,
+     -1,
+     -2
+    ]
+   }
+  },
+  {
+   "file": "net_local9_s0.pt",
+   "name": "local9",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ]
+   }
+  },
+  {
+   "file": "net_local9_s1.pt",
+   "name": "local9",
+   "base": "local",
+   "seed": 1,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ]
+   }
+  },
+  {
+   "file": "net_local9_s2.pt",
+   "name": "local9",
+   "base": "local",
+   "seed": 2,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ]
+   }
+  },
+  {
+   "file": "net_clim9_s0.pt",
+   "name": "clim9",
+   "base": "clim",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "use_base": false
+   }
+  },
+  {
+   "file": "net_clim9_s1.pt",
+   "name": "clim9",
+   "base": "clim",
+   "seed": 1,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "use_base": false
+   }
+  }
+ ],
+ "net_defaults": {
+  "epochs": 20
+ },
+ "pipeline_defaults": {
+  "lags": [
+   2,
+   1,
+   0,
+   -1,
+   -2
+  ],
+  "lam": 10000.0,
+  "oof_blocks": 6,
+  "use_base": true,
+  "extra00": false,
+  "use_slope": false,
+  "epochs": 40,
+  "bs": 32,
+  "lr": 0.002,
+  "wd": 0.01,
+  "wc": 64,
+  "w": 48,
+  "drop": 0.1,
+  "n_map": 16,
+  "ema": 0.998,
+  "noise": 0.0,
+  "mixup": 0.0,
+  "tau_days": null,
+  "amp": true,
+  "out_scale": "var",
+  "scored_weight": 1.0,
+  "den": [
+   25.360000610351562,
+   2.065200090408325,
+   2.6775999069213867,
+   2.087599992752075
+  ],
+  "seed": 0
+ }
+}

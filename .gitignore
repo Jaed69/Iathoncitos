@@ -2,6 +2,7 @@
 data/*
 !data/README.md
 *.npz
+!models/*.npz
 *.csv
 
 # Caché del GFS y salidas del producto
@@ -18,3 +19,13 @@ venv/
 # Claves y entorno
 .env
 kaggle.json
+
+# Kaggle submission files
+submissions/
+
+# Cached intermediate results
+cache/
+
+# Package copy written by the submission notebook
+train/downscaling/
+train/submission.csv

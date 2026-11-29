@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alerta Chacra 3 km</title>
+  <meta name="description" content="Alertas de helada y de peligro de quema a 3 km para la Cordillera Blanca y Conchucos (Áncash), hora por hora, 48 horas adelante.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>Alerta Chacra <span>3 km</span></h1>
+      <p>Helada y peligro de quema, caserío por caserío · Cordillera Blanca y Conchucos (Áncash)</p>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="mapa" role="tab">Mapa y alertas</button>
+      <button class="tab" data-tab="verificacion" role="tab">¿Qué tan bien acierta?</button>
+      <button class="tab" data-tab="como" role="tab">Cómo funciona</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="mapa" class="panel active">
+      <div class="controls">
+        <label>Pronóstico
+          <select id="scenario"><option value="live">En vivo (próximas 48 h)</option></select>
+        </label>
+        <label>Capa
+          <select id="layer">
+            <option value="frost">Helada: mínima de la noche</option>
+            <option value="burn">Peligro de quema: máximo del día</option>
+            <option value="t">Temperatura por hora</option>
+            <option value="rh">Humedad por hora</option>
+            <option value="wind">Viento por hora</option>
+          </select>
+        </label>
+        <label class="grow">Momento
+          <select id="when"></select>
+        </label>
+        <span id="status" class="status" aria-live="polite">Cargando…</span>
+      </div>
+      <div class="layout">
+        <div class="mapwrap">
+          <div id="map"></div>
+          <div id="legend" class="legend"></div>
+        </div>
+        <aside class="side">
+          <div id="detail" class="detail" hidden></div>
+          <h2>Pueblos y zonas</h2>
+          <p class="hint">Ordenados por la alerta más fuerte. Toca uno para ver el mensaje y compartirlo.</p>
+          <ul id="places" class="places"></ul>
+        </aside>
+      </div>
+    </section>
+
+    <section id="verificacion" class="panel">
+      <h2>Verificación pública del modelo</h2>
+      <p id="ver-intro" class="lead"></p>
+      <div id="ver-tables"></div>
+      <p class="note">Detección de helada: cada hora de noche (18:00–09:00) y cada píxel de 3 km por debajo de 4 500 m es un caso.
+        <b>Detección</b> = de las horas que de verdad helaron, cuántas avisó el pronóstico. <b>Falsas alarmas</b> = de los avisos, cuántos no helaron.
+        <b>Índice de acierto</b> (CSI) combina ambos: 1 es perfecto.</p>
+    </section>
+
+    <section id="como" class="panel prose">
+      <h2>Cómo funciona</h2>
+      <ol>
+        <li><b>Pronóstico global.</b> Cada 6 horas se descarga el pronóstico GFS (27 km) de Open-Meteo para la región.</li>
+        <li><b>Nuestro modelo a 3 km.</b> El mismo modelo que enviamos a la competencia de Kaggle (una base lineal más 8 redes U-Net que usan el relieve) convierte ese pronóstico en mapas de 3 km de temperatura, humedad y viento, hora por hora.</li>
+        <li><b>Helada.</b> Para cada pueblo se miran sus chacras y pastos por franjas de altitud (hasta 4 500 m, en un radio de 10 km). Se avisa a qué hora empieza la helada, cuántas horas dura y qué hacer. Niveles: vigilancia (≤ 2 °C), helada (≤ 0 °C), helada fuerte (≤ −2 °C, daño a papa), helada severa (≤ −5 °C).</li>
+        <li><b>Quema.</b> El índice de Fosberg combina temperatura, humedad y viento y estima qué tan fácil se escapa un fuego. Se avisa el peligro del día y en qué horas sería menos riesgoso.</li>
+        <li><b>Confianza.</b> Sale del error real del modelo en días que no vio (pestaña de verificación).</li>
+        <li><b>Último tramo.</b> Cada alerta es un mensaje corto con la acción a tomar, listo para que el promotor o la municipalidad lo comparta por WhatsApp.</li>
+      </ol>
+      <h3>Lo que no hace</h3>
+      <ul>
+        <li>No pronostica lluvia ni nieve: el índice de quema no sabe si los pastos están mojados.</li>
+        <li>Cada píxel promedia 3 km: en hondonadas y fondos de quebrada la helada puede ser más fuerte.</li>
+        <li>No reemplaza los avisos oficiales de SENAMHI.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="meta"></span>
+    <span>Equipo Iathoncitos · Hackathon IA PUCP 2026 · Avisos oficiales: <a href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">SENAMHI</a></span>
+  </footer>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js?v=2"></script>
+</body>
+</html>

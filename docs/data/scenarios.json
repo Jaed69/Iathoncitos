@@ -1,0 +1,20 @@
+[
+ {
+  "id": "helada-y-quema-junio-2026",
+  "title": "Helada y quema, 28-29 de junio de 2026",
+  "start": "2026-06-28",
+  "end": "2026-06-30"
+ },
+ {
+  "id": "helada-agosto-2026",
+  "title": "Helada del 10 de agosto de 2026",
+  "start": "2026-08-10",
+  "end": "2026-08-12"
+ },
+ {
+  "id": "quema-septiembre-2026",
+  "title": "Peligro de quema, 2 de septiembre de 2026",
+  "start": "2026-09-01",
+  "end": "2026-09-03"
+ }
+]

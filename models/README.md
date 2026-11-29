@@ -1,8 +1,20 @@
 # models/
 
-Aquí van los **pesos de tu modelo final**: los mismos que generaron tu submission de Kaggle y que carga tu producto.
+Weights of the final model of team Iathoncitos: the ones that generate the Kaggle submission
+and the ones the product loads. Written by `train/submission_notebook.ipynb`
+(or `python -m train.train_final`); weights only, no optimiser state.
 
-- Guarda solo los pesos, sin el estado del optimizador. Por ejemplo, en PyTorch: `torch.save(model.state_dict(), "models/modelo.pt")`.
-- Si aun así pasan de **100 MB** (el límite de GitHub), súbelos a Google Drive o Hugging Face, con acceso para cualquiera con el link, y pon el link en el README principal y aquí.
+| File | Content |
+|---|---|
+| `linear.npz` | Linear base: ridge on the 5-hour GFS window (stored as a rank-600 SVD), per-pixel regressions (hour 00 and local base), hourly climatology, grid and relief |
+| `net_local5_s*.pt`, `net_local9_s*.pt` | U-Nets that correct the local base, 5- and 9-hour windows, 3 seeds each |
+| `net_clim9_s*.pt` | U-Nets that correct the hourly climatology, 9-hour window, 2 seeds |
+| `ensemble.json` | Members, their configuration and the blend weights |
 
-Link a los pesos (solo si no están en esta carpeta): [pegar link]
+Load and predict:
+
+```python
+from downscaling import ensemble
+model = ensemble.load("models")
+Y = ensemble.predict(model, X, times)   # X: (hours, 17, 13, 4) GFS, times: 'YYYYMMDDHH' UTC -> (hours, 70, 35, 4)
+```

@@ -1,0 +1,130 @@
+{
+ "period": "16-30 jun 2024 (validación: el modelo no vio estos días)",
+ "reference": "WRF 3 km (data oficial de la competencia)",
+ "frost": {
+  "modelo 3 km": {
+   "events": 6725,
+   "hits": 2131,
+   "misses": 4594,
+   "false_alarms": 760,
+   "pod": 0.317,
+   "far": 0.263,
+   "csi": 0.285
+  },
+  "modelo 3 km · regla de aviso del producto": {
+   "events": 6725,
+   "hits": 3865,
+   "misses": 2860,
+   "false_alarms": 3110,
+   "pod": 0.575,
+   "far": 0.446,
+   "csi": 0.393
+  },
+  "GFS interpolado": {
+   "events": 6725,
+   "hits": 1567,
+   "misses": 5158,
+   "false_alarms": 18430,
+   "pod": 0.233,
+   "far": 0.922,
+   "csi": 0.062
+  },
+  "GFS + corrección por altura": {
+   "events": 6725,
+   "hits": 3798,
+   "misses": 2927,
+   "false_alarms": 41780,
+   "pod": 0.565,
+   "far": 0.917,
+   "csi": 0.078
+  }
+ },
+ "burn": {
+  "modelo 3 km": {
+   "exact_class": 0.793,
+   "within_one_class": 0.992,
+   "events": 21115,
+   "hits": 9376,
+   "misses": 11739,
+   "false_alarms": 3111,
+   "pod": 0.444,
+   "far": 0.249,
+   "csi": 0.387
+  },
+  "modelo 3 km · regla de aviso del producto": {
+   "exact_class": 0.784,
+   "within_one_class": 0.993,
+   "events": 21115,
+   "hits": 12394,
+   "misses": 8721,
+   "false_alarms": 6971,
+   "pod": 0.587,
+   "far": 0.36,
+   "csi": 0.441
+  },
+  "GFS interpolado": {
+   "exact_class": 0.626,
+   "within_one_class": 0.945,
+   "events": 21115,
+   "hits": 0,
+   "misses": 21115,
+   "false_alarms": 0,
+   "pod": 0.0,
+   "far": 0.0,
+   "csi": 0.0
+  },
+  "GFS + corrección por altura": {
+   "exact_class": 0.626,
+   "within_one_class": 0.944,
+   "events": 21115,
+   "hits": 0,
+   "misses": 21115,
+   "false_alarms": 0,
+   "pod": 0.0,
+   "far": 0.0,
+   "csi": 0.0
+  }
+ },
+ "rmse_t_night": {
+  "modelo 3 km": 0.86,
+  "modelo 3 km · regla de aviso del producto": 0.86,
+  "GFS interpolado": 3.55,
+  "GFS + corrección por altura": 3.84
+ },
+ "sigma_t_by_local_hour": {
+  "0": 0.9,
+  "1": 0.92,
+  "2": 0.94,
+  "3": 0.95,
+  "4": 0.99,
+  "5": 1.01,
+  "6": 1.05,
+  "7": 0.92,
+  "8": 0.89,
+  "9": 0.88,
+  "10": 0.87,
+  "11": 0.84,
+  "12": 0.81,
+  "13": 0.81,
+  "14": 0.83,
+  "15": 0.87,
+  "16": 0.88,
+  "17": 0.84,
+  "18": 0.8,
+  "19": 0.27,
+  "20": 0.58,
+  "21": 0.69,
+  "22": 0.79,
+  "23": 0.85
+ },
+ "sigma_t_night": 0.86,
+ "frost_bias_on_frost_hours": 1.06,
+ "alert_rules": {
+  "frost_offset_c": 0.5,
+  "burn_levels": [
+   13.5,
+   27.0,
+   45.0
+  ]
+ }
+}
