@@ -74,3 +74,43 @@ def test_interp_reproduces_a_linear_field_on_the_wrf_grid():
     wlat, wlon = np.meshgrid(st["wrf_lats"], st["wrf_lons"], indexing="ij")
     out = data.interp(X, st)[0, ..., 0]
     assert np.abs(out - (2 * wlat + 3 * wlon)).max() < 1e-3
+
+
+def test_recency_weights_decay_with_age_and_average_one():
+    from downscaling import linear
+
+    t = _times(n=24 * 40)
+    w = linear.recency_weights(t, 20)
+    assert abs(w.mean() - 1) < 1e-9 and w[-1] == w.max()
+    assert abs(w[-1 - 24 * 20] / w[-1] - np.exp(-1)) < 1e-6      # 20 days older -> e^-1
+    assert (linear.recency_weights(t, None) == 1).all()
+
+
+def test_weighted_ridge_recovers_a_linear_map_and_ignores_zero_weight_outliers():
+    from downscaling import linear
+
+    rng = np.random.default_rng(0)
+    t = _times(n=240)
+    W = rng.normal(size=(240, 1, 17, 13, 4)).astype(np.float32)
+    Y = np.repeat(W[:, 0, 8, 6, :][:, None, None, :], 70, 1).repeat(35, 2) * 2.0 + 1.0
+    w = np.ones(240)
+    bad = np.arange(240) < 24
+    Yb = Y.copy()
+    Yb[bad] += 50.0
+    w[bad] = 1e-9
+    model = linear.fit_ridge(W, Yb, t, lam=1e-3, weights=w)
+    pred = linear.predict_ridge(model, W[~bad], t[~bad])
+    assert np.abs(pred - Y[~bad]).max() < 0.05
+
+
+def test_local_base_follows_a_level_shift_of_the_input():
+    from downscaling import linear
+
+    rng = np.random.default_rng(1)
+    t = _times(n=24 * 10)
+    Xi = rng.normal(size=(240, 70, 35, 4)).astype(np.float32)
+    Y = 3.0 * Xi + 5.0
+    model = linear.fit_local_base(Xi, Y, t)
+    assert np.abs(linear.predict_local_base(model, Xi, t) - Y).max() < 1e-2
+    shifted = linear.predict_local_base(model, Xi + 2.0, t)      # a colder/drier month: same shift, scaled
+    assert np.abs(shifted - (Y + 6.0)).max() < 0.2

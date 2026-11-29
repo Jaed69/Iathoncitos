@@ -5,8 +5,10 @@ Conventions (official competition data):
 - Variables in order: RH (%), T (K), U (m/s), V (m/s).
 - times: 'YYYYMMDDHH' strings in UTC. WRF is re-initialised from GFS every day at
   00 UTC, so the UTC hour is also the forecast lead time of the WRF run.
-- Kaggle scores only hours 00, 03, ..., 21 UTC against the hourly climatology of
-  the whole training set.
+- Kaggle scores only hours 00, 03, ..., 21 UTC with fixed denominators (the RMSE of the
+  hourly climatology of the whole training set on the full test period):
+  score = 1 - (RMSE_RH / 25.360 + RMSE_T / 2.0652 + RMSE_U / 2.6776 + RMSE_V / 2.0876) / 4.
+  The public leaderboard uses ~30 % of the test days, the private one the other ~70 %.
 """
 from __future__ import annotations
 

@@ -8,6 +8,7 @@ regression on the interpolated GFS.
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import torch
 
 from . import data
@@ -17,25 +18,44 @@ def _dev() -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
-def fit_ridge(W: np.ndarray, Y: np.ndarray, times, lam: float = 1e4, target_clim=None) -> dict:
-    """Ridge of Y anomalies on window anomalies. W: (n, L, 17, 13, 4), Y: (n, 70, 35, 4).
+def recency_weights(times, tau_days: float | None) -> np.ndarray:
+    """Sample weights exp(-age / tau), normalised to mean 1. The newest sample has age 0.
+
+    The WRF-GFS relation drifts with the season, so recent hours describe the test
+    period better than old ones. tau_days=None gives uniform weights.
+    """
+    if tau_days is None:
+        return np.ones(len(times))
+    ts = pd.to_datetime(np.asarray(times), format="%Y%m%d%H")
+    age = np.asarray((ts.max() - ts) / pd.Timedelta(days=1), dtype=np.float64)
+    w = np.exp(-age / tau_days)
+    return w / w.mean()
+
+
+def _wclim(A: np.ndarray, times, w: np.ndarray) -> np.ndarray:
+    h = data.hour(times)
+    return np.stack([np.average(A[h == k], axis=0, weights=w[h == k]) for k in range(24)]).astype(np.float32)
+
+
+def fit_ridge(W: np.ndarray, Y: np.ndarray, times, lam: float = 1e4, weights=None) -> dict:
+    """Weighted ridge of Y anomalies on window anomalies. W: (n, L, 17, 13, 4), Y: (n, 70, 35, 4).
 
     Features: window minus its hourly climatology, divided by one std per variable.
-    Target: Y minus the hourly climatology of the fit set (or `target_clim`).
-    Solved in kernel form (n x n) because n << number of features.
+    Target: Y minus its hourly climatology. Climatologies and means use the sample weights.
+    Solved in dual form, alpha = (K + lam * diag(1 / w))^-1 y, because n << number of features.
     """
+    w = np.ones(len(W)) if weights is None else np.asarray(weights, np.float64) / np.mean(weights)
     h = data.hour(times)
-    xclim = data.climatology(W, times)
-    yclim = data.climatology(Y, times) if target_clim is None else target_clim
+    xclim, yclim = _wclim(W, times, w), _wclim(Y, times, w)
     xa = W - xclim[h]
-    sdx = xa.std(axis=(0, 1, 2, 3))
+    sdx = np.sqrt(np.average(xa ** 2, axis=0, weights=w).mean((0, 1, 2))).astype(np.float32)
     dev = _dev()
+    wt = torch.tensor(w, dtype=torch.float64, device=dev)
     A = torch.tensor((xa / sdx).reshape(len(W), -1), dtype=torch.float64, device=dev)
     B = torch.tensor((Y - yclim[h]).reshape(len(Y), -1), dtype=torch.float64, device=dev)
-    mx, my = A.mean(0), B.mean(0)
+    mx, my = (A * wt[:, None]).sum(0) / wt.sum(), (B * wt[:, None]).sum(0) / wt.sum()
     A, B = A - mx, B - my
-    K = A @ A.T
-    alpha = torch.linalg.solve(K + lam * torch.eye(len(K), dtype=torch.float64, device=dev), B)
+    alpha = torch.linalg.solve(A @ A.T + lam * torch.diag(1 / wt), B)
     coef = (A.T @ alpha).float().cpu().numpy()            # (features, outputs)
     return {
         "xclim": xclim, "yclim": yclim, "sdx": sdx,
@@ -73,15 +93,36 @@ def predict_pixel_ols(coef: np.ndarray, Xi: np.ndarray) -> np.ndarray:
     return np.einsum("nrci,rciv->nrcv", Xi, coef[..., :4, :]) + coef[..., 4, :]
 
 
-def fit_linear_base(W, Xi, Y, times, lam: float = 1e4) -> dict:
-    """Ridge for every hour plus the hour-00 per-pixel OLS."""
+def fit_linear_base(W, Xi, Y, times, lam: float = 1e4, tau_days: float | None = None) -> dict:
+    """Ridge for every hour (optionally recency-weighted) plus the hour-00 per-pixel OLS."""
     h = data.hour(times)
-    return {"ridge": fit_ridge(W, Y, times, lam), "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0])}
+    return {"ridge": fit_ridge(W, Y, times, lam, recency_weights(times, tau_days)),
+            "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0])}
 
 
 def predict_linear_base(model: dict, W, Xi, times) -> np.ndarray:
     h = data.hour(times)
     out = predict_ridge(model["ridge"], W, times)
+    if (h == 0).any():
+        out[h == 0] = predict_pixel_ols(model["ols00"], Xi[h == 0])
+    return out
+
+
+def fit_local_base(Xi, Y, times) -> dict:
+    """Climatology + per-pixel OLS of the Y anomaly on the interpolated-GFS anomaly (4 variables).
+
+    Only 5 coefficients per pixel and variable, so it barely over-fits and it follows the GFS level
+    linearly (a colder or drier month shifts the prediction the same way). Hour 00 has its own OLS.
+    """
+    h = data.hour(times)
+    xclim, yclim = data.climatology(Xi, times), data.climatology(Y, times)
+    return {"xclim": xclim, "yclim": yclim, "coef": fit_pixel_ols(Xi - xclim[h], Y - yclim[h]),
+            "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0])}
+
+
+def predict_local_base(model: dict, Xi, times) -> np.ndarray:
+    h = data.hour(times)
+    out = predict_pixel_ols(model["coef"], Xi - model["xclim"][h]) + model["yclim"][h]
     if (h == 0).any():
         out[h == 0] = predict_pixel_ols(model["ols00"], Xi[h == 0])
     return out

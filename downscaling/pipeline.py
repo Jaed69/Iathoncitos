@@ -1,0 +1,200 @@
+"""Two-stage pipeline: linear base (ridge + hour-00 OLS) and a residual U-Net on top.
+
+The U-Net is trained on out-of-fold base predictions, so it learns to correct the
+errors the base makes on unseen days, not the (smaller) in-sample ones.
+"""
+from __future__ import annotations
+
+import copy
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+import torch
+
+from . import data, features, linear
+from .model import DownscaleNet
+
+# Official metric denominators (RMSE of the climatology on the whole test set), from the
+# competition's Evaluation page: score = 1 - mean_v(RMSE_v / DEN_v). Used to weigh the loss.
+DEN = np.array([25.360, 2.0652, 2.6776, 2.0876], np.float32)
+
+
+@dataclass
+class Config:
+    lags: tuple = (2, 1, 0, -1, -2)
+    lam: float = 1e4
+    oof_blocks: int = 6
+    use_base: bool = True
+    extra00: bool = False
+    use_slope: bool = False
+    epochs: int = 40
+    bs: int = 32
+    lr: float = 2e-3
+    wd: float = 1e-2
+    wc: int = 64
+    w: int = 48
+    drop: float = 0.1
+    n_map: int = 16
+    ema: float = 0.998
+    noise: float = 0.0
+    mixup: float = 0.0             # Beta(a, a) mixing of two samples of the same UTC hour; 0 = off
+    tau_days: float | None = None  # recency weighting of the loss (see linear.recency_weights)
+    amp: bool = True               # bfloat16 autocast on GPU
+    out_scale: str = "var"         # scale of the net output: one per variable ("var"), per pixel
+                                   # ("pixel") or per pixel and hour ("pixel_hour")
+    scored_weight: float = 1.0
+    den: tuple = field(default_factory=lambda: tuple(DEN.tolist()))
+    seed: int = 0
+
+
+def build_inputs(X: np.ndarray, times, cfg: Config) -> dict:
+    """Windows and the interpolated t frame for a whole (unmasked) series."""
+    W = data.windows(X, times, cfg.lags)
+    out = {"W": W, "t": np.asarray(times), "i0": cfg.lags.index(0)}
+    if cfg.extra00:
+        out["W"] = np.concatenate([W, X[data.same_day_frame(times)][:, None]], 1)
+    return out
+
+
+def xi_of(inp: dict, static: dict) -> np.ndarray:
+    return data.interp(inp["W"][:, inp["i0"]], static)
+
+
+def window_of(inp: dict, cfg: Config) -> np.ndarray:
+    return inp["W"][:, :len(cfg.lags)]
+
+
+def oof_base(W, Xi, Y, times, cfg: Config) -> np.ndarray:
+    """Base predictions for the fit set, each day predicted by a model that never saw it."""
+    day = data.day_index(times)
+    block = (day * cfg.oof_blocks // (day.max() + 1)).clip(max=cfg.oof_blocks - 1)
+    out = np.empty_like(Y)
+    for b in range(cfg.oof_blocks):
+        m = block == b
+        base = linear.fit_linear_base(W[~m], Xi[~m], Y[~m], times[~m], cfg.lam)
+        out[m] = linear.predict_linear_base(base, W[m], Xi[m], times[m])
+    return out
+
+
+def fit_stage1(inp: dict, Y, static, cfg: Config) -> dict:
+    """Fit the base on the whole fit set and compute its out-of-fold predictions."""
+    W, Xi = window_of(inp, cfg), xi_of(inp, static)
+    return {"base": linear.fit_linear_base(W, Xi, Y, inp["t"], cfg.lam),
+            "oof": oof_base(W, Xi, Y, inp["t"], cfg)}
+
+
+def predict_stage1(base: dict, inp: dict, static, cfg: Config) -> np.ndarray:
+    return linear.predict_linear_base(base, window_of(inp, cfg), xi_of(inp, static), inp["t"])
+
+
+def _tensors(inp, base_pred, stats, dev):
+    W = inp["W"]
+    h = torch.tensor(data.hour(inp["t"]), dtype=torch.long, device=dev)
+    x = torch.tensor((W - stats["mu_x"]) / stats["sd_x"], device=dev)
+    wind = torch.tensor(W[:, inp["i0"], :, :, 2:4], device=dev).permute(0, 3, 1, 2).contiguous()
+    b = torch.tensor(base_pred, device=dev)
+    bn = (b - torch.tensor(stats["yclim"], device=dev)[h]) / torch.tensor(stats["asd"], device=dev)
+    return x, h, b, bn, wind
+
+
+def make_model(cfg: Config, static: dict, dev: str) -> DownscaleNet:
+    feats, _ = features.terrain_features(static)
+    slope = torch.tensor(features.slope_vectors(static)) if cfg.use_slope else None
+    return DownscaleNet(len(cfg.lags), torch.tensor(feats), torch.tensor(data.wrf_in_gfs_grid(static)), slope,
+                        wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
+                        n_extra=int(cfg.extra00)).to(dev)
+
+
+def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None) -> dict:
+    """Train the residual U-Net on out-of-fold base predictions. Returns weights and statistics."""
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(cfg.seed)
+    rng = np.random.default_rng(cfg.seed)
+    h_np = data.hour(inp["t"])
+    yclim = data.climatology(Y, inp["t"])
+    res = Y - oof
+    if cfg.out_scale == "var":
+        rsd_np = np.broadcast_to(res.std((0, 1, 2)), (24, 70, 35, 4))
+    elif cfg.out_scale == "pixel":
+        rsd_np = np.broadcast_to(res.std(0), (24, 70, 35, 4))
+    else:                                                  # shrink the noisy per-hour estimate to the pixel one
+        ph = np.stack([res[h_np == k].std(0) for k in range(24)])
+        rsd_np = np.sqrt(0.5 * ph ** 2 + 0.5 * res.std(0) ** 2)
+    floor = 0.05 * res.std((0, 1, 2))
+    stats = {
+        "mu_x": window_of(inp, cfg).mean((0, 1, 2, 3)), "sd_x": window_of(inp, cfg).std((0, 1, 2, 3)),
+        "yclim": yclim, "asd": (Y - yclim[h_np]).std((0, 1, 2)),
+        "rsd": np.maximum(rsd_np, floor).astype(np.float32),          # (24, 70, 35, 4)
+    }
+    x, h, b, bn, wind = _tensors(inp, oof, stats, dev)
+    y = torch.tensor(Y, device=dev)
+    rsd = torch.tensor(stats["rsd"], device=dev)             # indexed by hour -> (B, 70, 35, 4)
+    den = torch.tensor(cfg.den, device=dev)
+    sw = torch.where(h % data.SCORED_EVERY == 0, cfg.scored_weight, 1.0)
+    sw = sw * torch.tensor(linear.recency_weights(inp["t"], cfg.tau_days), dtype=torch.float32, device=dev)
+    order = torch.argsort(h, stable=True)                  # samples grouped by hour, to draw mixup partners
+    start = torch.searchsorted(h[order], torch.arange(24, device=dev))
+    count = torch.bincount(h, minlength=24)
+    use_amp = cfg.amp and dev == "cuda"
+    model = make_model(cfg, static, dev)
+    ema = copy.deepcopy(model).eval()
+    for p in ema.parameters():
+        p.requires_grad_(False)
+    n = len(x)
+    steps = cfg.epochs * int(np.ceil(n / cfg.bs))
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.wd)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg.lr, total_steps=steps, pct_start=0.15)
+    t0, step = time.time(), 0
+    for ep in range(cfg.epochs):
+        model.train()
+        perm = torch.tensor(rng.permutation(n), device=dev)
+        tot = 0.0
+        for s in range(0, n, cfg.bs):
+            i = perm[s:s + cfg.bs]
+            xb, bb, wb, tb, swb = x[i], bn[i], wind[i], y[i] - b[i], sw[i]
+            if cfg.mixup > 0:
+                j = order[start[h[i]] + (torch.rand(len(i), device=dev) * count[h[i]]).long()]
+                a = torch.distributions.Beta(cfg.mixup, cfg.mixup).sample((len(i),)).to(dev)
+                mix = lambda p, q: p * a.view(-1, *[1] * (p.dim() - 1)) + q * (1 - a).view(-1, *[1] * (p.dim() - 1))
+                xb, bb, wb = mix(xb, x[j]), mix(bb, bn[j]), mix(wb, wind[j])
+                tb, swb = mix(tb, y[j] - b[j]), mix(swb, sw[j])
+            if cfg.noise > 0:
+                xb = xb + cfg.noise * torch.randn_like(xb)
+            with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
+                out = model(xb, h[i], bb, wb)
+            err = (out.float() * rsd[h[i]] - tb) ** 2 * swb[:, None, None, None]     # physical units
+            loss = (torch.sqrt(err.mean((0, 1, 2)) + 1e-8) / den).sum()
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            sched.step()
+            step += 1
+            decay = min(cfg.ema, (1 + step) / (10 + step))
+            with torch.no_grad():
+                for pe, pm in zip(ema.parameters(), model.parameters()):
+                    pe.lerp_(pm, 1 - decay)
+            tot += loss.item() * len(i)
+        if on_epoch:
+            on_epoch(ep, {"state": ema.state_dict(), "stats": stats}, tot / n)
+        if log and (ep % 10 == 9 or ep == cfg.epochs - 1):
+            log(f"    epoch {ep + 1:3d} loss {tot / n:.4f} ({time.time() - t0:.0f}s)")
+    return {"state": {k: v.cpu() for k, v in ema.state_dict().items()}, "stats": stats}
+
+
+@torch.no_grad()
+def predict_stage2(net: dict, inp: dict, base_pred, static, cfg: Config) -> np.ndarray:
+    """Final prediction in physical units: base + U-Net residual."""
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    model = make_model(cfg, static, dev)
+    model.load_state_dict(net["state"])
+    model.eval()
+    x, h, b, bn, wind = _tensors(inp, base_pred, net["stats"], dev)
+    rsd = torch.tensor(net["stats"]["rsd"], device=dev)
+    out = [b[s:s + 128] + model(x[s:s + 128], h[s:s + 128], bn[s:s + 128], wind[s:s + 128]).float() * rsd[h[s:s + 128]]
+           for s in range(0, len(x), 128)]
+    return torch.cat(out).cpu().numpy()
+
+
+def subset(inp: dict, mask) -> dict:
+    return {"W": inp["W"][mask], "t": inp["t"][mask], "i0": inp["i0"]}
