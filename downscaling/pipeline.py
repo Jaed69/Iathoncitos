@@ -40,6 +40,9 @@ class Config:
     n_map: int = 16
     ema: float = 0.998
     noise: float = 0.0
+    aug_shift: float = 0.0         # random sub-cell shift of the GFS frames, in cells (0 = off)
+    aug_tjit: float = 0.0          # random time shift of the window, in hours (0 = off)
+    aug_fdrop: float = 0.0         # probability of replacing a non-central frame by the central one
     mixup: float = 0.0             # Beta(a, a) mixing of two samples of the same UTC hour; 0 = off
     tau_days: float | None = None  # recency weighting of the loss (see linear.recency_weights)
     amp: bool = True               # bfloat16 autocast on GPU
@@ -171,6 +174,8 @@ def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None) 
                 tb, swb = mix(tb, y[j] - b[j]), mix(swb, sw[j])
             if cfg.noise > 0:
                 xb = xb + cfg.noise * torch.randn_like(xb)
+            if cfg.aug_shift > 0 or cfg.aug_tjit > 0 or cfg.aug_fdrop > 0:
+                xb = augment(xb, cfg, inp["i0"], len(cfg.lags))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
                 out = model(xb, h[i], bb, wb)
             err = (out.float() * rsd[h[i]] - tb) ** 2 * swb[:, None, None, None]     # physical units
@@ -204,6 +209,34 @@ def predict_stage2(net: dict, inp: dict, base_pred, static, cfg: Config) -> np.n
     out = [b[s:s + 128] + model(x[s:s + 128], h[s:s + 128], bn[s:s + 128], wind[s:s + 128]).float() * rsd[h[s:s + 128]]
            for s in range(0, len(x), 128)]
     return torch.cat(out).cpu().numpy()
+
+
+def augment(xb: torch.Tensor, cfg: Config, i0: int, n_lags: int) -> torch.Tensor:
+    """Light deformations of the normalised GFS frames (B, F, 17, 13, C); the target is untouched.
+
+    They mimic what the coarse forecast gets wrong (position and timing of the features), so the
+    net cannot rely on the exact cell or hour. The terrain and the WRF grid are never moved.
+    """
+    B = xb.shape[0]
+    u = lambda amp, *shape: (torch.rand(B, *shape, device=xb.device) * 2 - 1) * amp
+    if cfg.aug_shift > 0:
+        for dim in (2, 3):                                 # north-south, then west-east
+            a = u(cfg.aug_shift, 1, 1, 1, 1)
+            first, last = xb.narrow(dim, 0, 1), xb.narrow(dim, xb.shape[dim] - 1, 1)
+            fwd = torch.cat([xb.narrow(dim, 1, xb.shape[dim] - 1), last], dim)
+            back = torch.cat([first, xb.narrow(dim, 0, xb.shape[dim] - 1)], dim)
+            xb = xb + a.clamp(min=0) * (fwd - xb) + (-a).clamp(min=0) * (back - xb)
+    if cfg.aug_tjit > 0:
+        a = u(cfg.aug_tjit, 1, 1, 1, 1)
+        w = xb[:, :n_lags]
+        fwd = torch.cat([w[:, 1:], w[:, -1:]], 1)
+        back = torch.cat([w[:, :1], w[:, :-1]], 1)
+        xb = torch.cat([w + a.clamp(min=0) * (fwd - w) + (-a).clamp(min=0) * (back - w), xb[:, n_lags:]], 1)
+    if cfg.aug_fdrop > 0:
+        drop = torch.rand(B, n_lags, 1, 1, 1, device=xb.device) < cfg.aug_fdrop
+        drop[:, i0] = False
+        xb = torch.cat([torch.where(drop, xb[:, i0:i0 + 1], xb[:, :n_lags]), xb[:, n_lags:]], 1)
+    return xb
 
 
 def subset(inp: dict, mask) -> dict:
