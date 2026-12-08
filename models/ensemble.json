@@ -152,6 +152,87 @@
     "use_base": false,
     "wind_feats": true
    }
+  },
+  {
+   "file": "net_cnx9_s0.pt",
+   "name": "cnx9",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "convnext_nano"
+   }
+  },
+  {
+   "file": "net_cnx9_s1.pt",
+   "name": "cnx9",
+   "base": "local",
+   "seed": 1,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "convnext_nano"
+   }
+  },
+  {
+   "file": "net_cnx9wf_s0.pt",
+   "name": "cnx9wf",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "convnext_nano",
+    "wind_feats": true
+   }
+  },
+  {
+   "file": "net_reg9_s0.pt",
+   "name": "reg9",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "regnety_016"
+   }
   }
  ],
  "net_defaults": {
@@ -190,6 +271,8 @@
   "amp": true,
   "out_scale": "var",
   "scored_weight": 1.0,
+  "arch": null,
+  "enc_lr_mult": 0.25,
   "ft_epochs": 0,
   "ft_weeks": 3.0,
   "ft_lr": 0.0002,

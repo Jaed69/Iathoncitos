@@ -14,12 +14,12 @@ Cada aviso es un mensaje corto, listo para que el promotor de la comunidad o la 
 
 | | |
 |---|---|
-| Kaggle (leaderboard público) | **0,51169** (starter: 0,428) |
+| Kaggle (leaderboard público) | **0,51326** (starter: 0,428) |
 | Validación temporal local (cortes de junio) | 0,422 |
 | Error de la temperatura de noche (días no vistos) | **0,86 °C** (GFS interpolado: 3,55 °C) |
 | Avisos de helada (≤ 0 °C) | Detecta 57 % de las horas, con 45 % de falsas alarmas (GFS corregido por altura: 92 % de falsas alarmas) |
 | Peligro de quema alto | Detecta 59 %, con 36 % de falsas alarmas (el GFS nunca llega a "alto") |
-| Inferencia | ~4 s para 28 horas en CPU, sin GPU |
+| Inferencia | ~8 s para 28 horas en CPU, sin GPU |
 
 La verificación completa la genera `python -m app.verify` y se ve en la pestaña "¿Qué tan bien acierta?" del sitio.
 
@@ -31,7 +31,8 @@ Open-Meteo GFS (17×13, 0.25°)                     app/gfs_forecast.py
         ▼
 Modelo de downscaling (models/, el de Kaggle)     downscaling/ensemble.py
   ridge sobre la ventana GFS (más peso a los días recientes)
-  + 8 U-Net con relieve + corrección por hora de RH y T
+  + 12 U-Net con relieve (4 con encoder preentrenado público de ImageNet)
+  + corrección por hora de RH y T
         │  mapas horarios 70×35 a 3 km: RH, T, U, V
         ▼
 Índices: helada por niveles, Fosberg,             app/indices.py
@@ -52,7 +53,7 @@ docs/data/*.json  →  sitio estático (Leaflet)     app/build.py, docs/
 │   ├── submission_notebook.ipynb   ← de la data oficial al submission.csv final (ejecutado, con salidas)
 │   ├── train_final.py              ← lo mismo como script
 │   └── experiments/                ← experimentos de validación (e01–e12)
-├── models/                   ← pesos finales (79 MB): linear.npz, 8 redes .pt, ensemble.json
+├── models/                   ← pesos finales (238 MB): linear.npz, 12 redes .pt, ensemble.json
 ├── app/                      ← producto: gfs_forecast, forecast, indices, places, alerts, verify, build
 ├── docs/                     ← sitio estático + docs/data/*.json (en vivo, repeticiones y verificación)
 ├── tests/                    ← pytest
