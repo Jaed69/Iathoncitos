@@ -29,12 +29,14 @@ WIND_LAM = 3.25e4       # ridge penalty of the wind ridge: the base 1e4 scaled b
 # season, and newer samples describe it better. Paired gain +0.003 on both June folds, public +0.0036.
 # The hour-00 OLS and the net bases stay unweighted (weighting them was flat on the folds).
 RIDGE_TAU = 40.0
-# Morning temperature offset. Every member is too warm on the sunrise ramp (12 UTC = 07 local) and in the
-# late morning, and the bias grows as sunrise gets later toward the solstice (daily 12 UTC bias vs cos-zenith:
-# corr -0.88 to -0.92); the test (July) has sunrise as late as end of June. The offset is the mean bias of a
-# forward validation (fit before Jun 16, predict Jun 16-30) at these hours, shrunk. Folds: +0.0022 and
-# +0.0029 (each estimated on the other fold); public probe +0.0011.
-OFFSET_HOURS = (12, 15, 18)
+# Per-hour offsets of RH and T. The GFS -> WRF relation drifts toward the dry season: a model fitted on
+# earlier months comes out too dry and too warm on the following weeks (worst on the sunrise ramp, 12 UTC,
+# because sunrise gets later toward the solstice). The offset is minus the mean bias per UTC hour of a forward
+# validation (fit before Jun 16, predict Jun 16-30), shrunk. Hour 00 (the WRF initial condition) and the
+# wind are left alone: their biases do not transfer between folds. Forward on the folds (Jun 1-15 -> Jun 16-30):
+# +0.0035; public 0.50817 -> 0.51145. A correction that also depends on the GFS state scored better on the
+# folds but worse on the public leaderboard (0.50991): it extrapolates badly, so the offsets stay constant.
+OFFSET_VARS = (0, 1)
 OFFSET_SHRINK = 0.8
 L5, L9 = (2, 1, 0, -1, -2), (4, 3, 2, 1, 0, -1, -2, -3, -4)
 RECIPE = [
@@ -121,19 +123,22 @@ def predict(art: dict, X, times, static=None, ridge_weight=RIDGE_WEIGHT, parts: 
     out[h == 0] = ridge[h == 0]                            # hour 00: per-pixel OLS on the interpolated GFS
     if art.get("offset") is not None:
         out = out + np.asarray(art["offset"], np.float32)[h][:, None, None, :]
+        out[..., 0] = np.clip(out[..., 0], 0, 100)
     out[..., 0] = np.clip(out[..., 0], 0, 100)
     return (out, ridge, nets) if parts else out
 
 
 def hour_offset(pred: np.ndarray, Y: np.ndarray, times) -> np.ndarray:
-    """(24, 4) additive correction: minus the shrunk mean bias of T at OFFSET_HOURS, zero elsewhere.
+    """(24, 4) additive correction: minus the shrunk mean bias per UTC hour of OFFSET_VARS; zero at hour 00.
 
     `pred` must be an honest forward prediction of `Y` (a model fitted only on earlier data).
     """
     h = data.hour(times)
     off = np.zeros((24, 4), np.float32)
-    for k in OFFSET_HOURS:
-        off[k, 1] = -OFFSET_SHRINK * float((pred[h == k, ..., 1] - Y[h == k, ..., 1]).mean())
+    for k in range(1, 24):
+        if (h == k).any():
+            bias = (pred[h == k] - Y[h == k]).mean((0, 1, 2))
+            off[k, list(OFFSET_VARS)] = -OFFSET_SHRINK * bias[list(OFFSET_VARS)]
     return off
 
 

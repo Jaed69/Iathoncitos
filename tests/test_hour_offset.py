@@ -13,15 +13,20 @@ def _toy():
     return Y + bias[data.hour(t)][:, None, None, :], Y, t
 
 
-def test_offset_corrects_only_temperature_at_the_morning_hours():
+def test_offset_corrects_rh_and_t_per_hour_but_not_hour_00_or_wind():
     pred, Y, t = _toy()
+    pred = pred.copy()
+    pred[data.hour(t) == 0, ..., 1] += 1.0                 # hour-00 bias must be ignored
+    pred[..., 2] += 0.7                                    # wind bias must be ignored
     off = ensemble.hour_offset(pred, Y, t)
     assert off.shape == (24, 4)
-    np.testing.assert_allclose(off[12, 1], -ensemble.OFFSET_SHRINK * 0.5, atol=0.02)
-    np.testing.assert_allclose(off[15, 1], -ensemble.OFFSET_SHRINK * 0.25, atol=0.02)
-    mask = np.zeros((24, 4), bool)
-    mask[list(ensemble.OFFSET_HOURS), 1] = True
-    assert np.all(off[~mask] == 0)                         # hour 03 T and RH biases are left alone
+    s = ensemble.OFFSET_SHRINK
+    np.testing.assert_allclose(off[12, 1], -s * 0.5, atol=0.02)
+    np.testing.assert_allclose(off[15, 1], -s * 0.25, atol=0.02)
+    np.testing.assert_allclose(off[3, 1], -s * 0.4, atol=0.02)
+    np.testing.assert_allclose(off[12, 0], -s * 2.0, atol=0.02)
+    assert np.all(off[0] == 0) and np.all(off[:, 2:] == 0)
+    np.testing.assert_allclose(off[5], 0, atol=0.02)       # an unbiased hour gets (almost) nothing
 
 
 def test_offset_survives_save_and_load_and_default_is_none(tmp_path):

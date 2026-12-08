@@ -57,7 +57,7 @@ print('test  X', d['Xte'].shape, d['tte'][0], '->', d['tte'][-1])"""),
 
 Nunca un split aleatorio: se entrena con todo lo anterior al 16 de junio y se valida con las últimas dos semanas de junio, solo en las horas que evalúa Kaggle (00, 03, …, 21 UTC). La métrica es la oficial: 1 menos el promedio del RMSE de cada variable dividido entre el RMSE de la climatología.
 
-Esta validación también mide una corrección: todos los modelos salen algo calientes en la mañana (12, 15 y 18 UTC), sobre todo al amanecer, que en junio y julio llega más tarde. El sesgo medio de T a esas horas en estas dos semanas, reducido al 80 %, se resta en la predicción final. Solo usa la data de entrenamiento."""),
+Esta validación también mide una corrección: la relación entre el GFS y el WRF cambia hacia la estación seca, y un modelo entrenado con los meses anteriores sale algo seco y algo caliente en las semanas siguientes (sobre todo al amanecer, 12 UTC, que en junio y julio llega más tarde). El sesgo medio de RH y de T por hora en estas dos semanas, reducido al 80 %, se resta en la predicción final. Solo usa la data de entrenamiento."""),
     code("""VALIDATE = True      # pon False para saltar la validación y solo entrenar el modelo final
 if VALIDATE:
     name, fit, val = data.folds(t)[-1]
@@ -67,14 +67,14 @@ if VALIDATE:
     nets[data.hour(t[val]) == 0] = ridge[data.hour(t[val]) == 0]
     clim = data.climatology(Y[fit], t[fit])
     rows = []
-    offset = ensemble.hour_offset(blend, Y[val], t[val])     # sesgo de T en la mañana, medido hacia adelante
+    offset = ensemble.hour_offset(blend, Y[val], t[val])     # sesgo de RH y T por hora, medido hacia adelante
     fixed = blend + offset[data.hour(t[val])][:, None, None, :]
-    for label, p in [('climatología', clim[data.hour(t[val])]), ('base lineal', ridge), ('redes', nets), ('ensamble', blend), ('ensamble + corrección T', fixed)]:
+    for label, p in [('climatología', clim[data.hour(t[val])]), ('base lineal', ridge), ('redes', nets), ('ensamble', blend), ('ensamble + corrección', fixed)]:
         s, num, den = data.score(p, Y[val], t[val], clim)
         rows.append({'modelo': label, 'score': round(s, 4), **{f'RMSE {v}': round(float(r), 3) for v, r in zip(data.VARS, num)}})
     print(f'fold {name}: {fit.sum()} horas de entrenamiento, {val.sum()} de validación ({time.time() - t0:.0f} s)')
     display(pd.DataFrame(rows))
-    print('corrección de T (K) a las', ensemble.OFFSET_HOURS, 'UTC:', offset[list(ensemble.OFFSET_HOURS), 1].round(3))
+    print('corrección por hora UTC (cada 3 h) · RH (%):', offset[::3, 0].round(2), '· T (K):', offset[::3, 1].round(2))
 else:
     offset = None"""),
     md("## 4. Modelo final\n\nSe entrena con **toda** la data de entrenamiento y se guardan solo los pesos."),
