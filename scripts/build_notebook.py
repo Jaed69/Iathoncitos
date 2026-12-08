@@ -21,7 +21,7 @@ De la data oficial al `submission.csv` final, de principio a fin y **solo con la
 
 **Modelo.** Un ensamble de dos familias que se equivocan en cosas distintas:
 
-1. **Base lineal**: una regresión ridge que lleva la ventana completa del GFS (5 horas, todas las celdas) a cada píxel de 3 km, más una regresión por píxel para la hora 00 UTC (a esa hora el WRF se reinicia desde el GFS). El viento (U y V) sale de una segunda ridge que además recibe canales no lineales calculados del mismo GFS: velocidad, velocidad × viento, temperatura × viento, rango térmico de 24 h e índice de calma.
+1. **Base lineal**: una regresión ridge que lleva la ventana completa del GFS (5 horas, todas las celdas) a cada píxel de 3 km, más una regresión por píxel para la hora 00 UTC (a esa hora el WRF se reinicia desde el GFS). El viento (U y V) sale de una segunda ridge que además recibe canales no lineales calculados del mismo GFS: velocidad, velocidad × viento, temperatura × viento, rango térmico de 24 h e índice de calma. Las dos ridges dan más peso a los días recientes (peso exp(−edad / 40 días)), porque el test (julio) sigue la deriva hacia la estación seca.
 2. **Redes U-Net** (8, con ventanas de 5 y 9 horas) que corrigen una base simple usando el relieve y la hora del día. No son solo semillas distintas: algunas reciben los canales de viento y otra el mínimo, máximo y media de las 24 h alrededor, porque redes con entradas distintas se equivocan en cosas distintas.
 
 La predicción final promedia las redes y las mezcla con la base lineal, con un peso por variable.
@@ -55,7 +55,9 @@ print('train X', X.shape, 'Y', Y.shape, t[0], '->', t[-1])
 print('test  X', d['Xte'].shape, d['tte'][0], '->', d['tte'][-1])"""),
     md("""## 3. Validación temporal
 
-Nunca un split aleatorio: se entrena con todo lo anterior al 16 de junio y se valida con las últimas dos semanas de junio, solo en las horas que evalúa Kaggle (00, 03, …, 21 UTC). La métrica es la oficial: 1 menos el promedio del RMSE de cada variable dividido entre el RMSE de la climatología."""),
+Nunca un split aleatorio: se entrena con todo lo anterior al 16 de junio y se valida con las últimas dos semanas de junio, solo en las horas que evalúa Kaggle (00, 03, …, 21 UTC). La métrica es la oficial: 1 menos el promedio del RMSE de cada variable dividido entre el RMSE de la climatología.
+
+Esta validación también mide una corrección: todos los modelos salen algo calientes en la mañana (12, 15 y 18 UTC), sobre todo al amanecer, que en junio y julio llega más tarde. El sesgo medio de T a esas horas en estas dos semanas, reducido al 80 %, se resta en la predicción final. Solo usa la data de entrenamiento."""),
     code("""VALIDATE = True      # pon False para saltar la validación y solo entrenar el modelo final
 if VALIDATE:
     name, fit, val = data.folds(t)[-1]
@@ -65,15 +67,21 @@ if VALIDATE:
     nets[data.hour(t[val]) == 0] = ridge[data.hour(t[val]) == 0]
     clim = data.climatology(Y[fit], t[fit])
     rows = []
-    for label, p in [('climatología', clim[data.hour(t[val])]), ('base lineal', ridge), ('redes', nets), ('ensamble', blend)]:
+    offset = ensemble.hour_offset(blend, Y[val], t[val])     # sesgo de T en la mañana, medido hacia adelante
+    fixed = blend + offset[data.hour(t[val])][:, None, None, :]
+    for label, p in [('climatología', clim[data.hour(t[val])]), ('base lineal', ridge), ('redes', nets), ('ensamble', blend), ('ensamble + corrección T', fixed)]:
         s, num, den = data.score(p, Y[val], t[val], clim)
         rows.append({'modelo': label, 'score': round(s, 4), **{f'RMSE {v}': round(float(r), 3) for v, r in zip(data.VARS, num)}})
     print(f'fold {name}: {fit.sum()} horas de entrenamiento, {val.sum()} de validación ({time.time() - t0:.0f} s)')
-    display(pd.DataFrame(rows))"""),
+    display(pd.DataFrame(rows))
+    print('corrección de T (K) a las', ensemble.OFFSET_HOURS, 'UTC:', offset[list(ensemble.OFFSET_HOURS), 1].round(3))
+else:
+    offset = None"""),
     md("## 4. Modelo final\n\nSe entrena con **toda** la data de entrenamiento y se guardan solo los pesos."),
     code("""torch.manual_seed(0); np.random.seed(0)
 t0 = time.time()
 final = ensemble.fit(X, Y, t, static)
+final['offset'] = offset          # corrección de la sección 3 (None si se saltó la validación)
 MODELS = '../models' if os.path.isdir('../models') else 'models'
 ensemble.save(final, MODELS)
 size = sum(os.path.getsize(os.path.join(MODELS, f)) for f in os.listdir(MODELS) if f.endswith(('.pt', '.npz', '.json')))

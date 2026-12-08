@@ -25,6 +25,17 @@ RIDGE_RANK = 600        # the ridge coefficient matrix is stored as a truncated 
 RIDGE_WEIGHT = (0.4, 0.6, 0.35, 0.3)
 WIND_RANK = 300         # rank of the stored wind ridge (13 channels -> a 14365 x 4900 matrix)
 WIND_LAM = 3.25e4       # ridge penalty of the wind ridge: the base 1e4 scaled by its channels (13 / 4)
+# Recency weighting of both ridges, exp(-age / tau): the test (July) continues the drift toward the dry
+# season, and newer samples describe it better. Paired gain +0.003 on both June folds, public +0.0036.
+# The hour-00 OLS and the net bases stay unweighted (weighting them was flat on the folds).
+RIDGE_TAU = 40.0
+# Morning temperature offset. Every member is too warm on the sunrise ramp (12 UTC = 07 local) and in the
+# late morning, and the bias grows as sunrise gets later toward the solstice (daily 12 UTC bias vs cos-zenith:
+# corr -0.88 to -0.92); the test (July) has sunrise as late as end of June. The offset is the mean bias of a
+# forward validation (fit before Jun 16, predict Jun 16-30) at these hours, shrunk. Folds: +0.0022 and
+# +0.0029 (each estimated on the other fold); public probe +0.0011.
+OFFSET_HOURS = (12, 15, 18)
+OFFSET_SHRINK = 0.8
 L5, L9 = (2, 1, 0, -1, -2), (4, 3, 2, 1, 0, -1, -2, -3, -4)
 RECIPE = [
     # (name, base, config overrides, seeds). Members differ in their inputs, not only in the seed:
@@ -53,20 +64,22 @@ def _wind_window(X, times) -> np.ndarray:
     return data.windows(features.wind_channels(X, times), times, pipeline.Config().lags)
 
 
-def fit(X, Y, times, static, recipe=RECIPE, log=print, wind_ridge: bool = True) -> dict:
+def fit(X, Y, times, static, recipe=RECIPE, log=print, wind_ridge: bool = True,
+        ridge_tau: float | None = RIDGE_TAU) -> dict:
     """Train every member on (X, Y). Returns the artifacts needed by `predict`."""
     cfg5 = pipeline.Config()
     inp5 = pipeline.build_inputs(X, times, cfg5)
     xi = pipeline.xi_of(inp5, static)
     art = {
-        "ridge": linear.fit_linear_base(pipeline.window_of(inp5, cfg5), xi, Y, times, cfg5.lam),
+        "ridge": linear.fit_linear_base(pipeline.window_of(inp5, cfg5), xi, Y, times, cfg5.lam, tau_days=ridge_tau),
         "local": linear.fit_local_base(xi, Y, times),
         "yclim": data.climatology(Y, times),
         "static": static,
         "nets": [],
     }
     if wind_ridge:
-        art["ridge_uv"] = linear.fit_ridge(_wind_window(X, times), Y[..., 2:], times, WIND_LAM)
+        art["ridge_uv"] = linear.fit_ridge(_wind_window(X, times), Y[..., 2:], times, WIND_LAM,
+                                           linear.recency_weights(times, ridge_tau))
     for name, kind, over, seeds in recipe:
         cfg = member_config(over)
         inp = pipeline.build_inputs(X, times, cfg)
@@ -106,8 +119,34 @@ def predict(art: dict, X, times, static=None, ridge_weight=RIDGE_WEIGHT, parts: 
     w = np.asarray(ridge_weight, np.float32)
     out = w * ridge + (1 - w) * nets
     out[h == 0] = ridge[h == 0]                            # hour 00: per-pixel OLS on the interpolated GFS
+    if art.get("offset") is not None:
+        out = out + np.asarray(art["offset"], np.float32)[h][:, None, None, :]
     out[..., 0] = np.clip(out[..., 0], 0, 100)
     return (out, ridge, nets) if parts else out
+
+
+def hour_offset(pred: np.ndarray, Y: np.ndarray, times) -> np.ndarray:
+    """(24, 4) additive correction: minus the shrunk mean bias of T at OFFSET_HOURS, zero elsewhere.
+
+    `pred` must be an honest forward prediction of `Y` (a model fitted only on earlier data).
+    """
+    h = data.hour(times)
+    off = np.zeros((24, 4), np.float32)
+    for k in OFFSET_HOURS:
+        off[k, 1] = -OFFSET_SHRINK * float((pred[h == k, ..., 1] - Y[h == k, ..., 1]).mean())
+    return off
+
+
+def _save_offset(art: dict, folder: str) -> None:
+    off = art.get("offset")
+    json.dump({"offset": None if off is None else np.asarray(off).tolist()},
+              open(os.path.join(folder, "offset.json"), "w"))
+
+
+def _load_offset(folder: str):
+    path = os.path.join(folder, "offset.json")
+    off = json.load(open(path))["offset"] if os.path.exists(path) else None
+    return None if off is None else np.asarray(off, np.float32)
 
 
 def _expand_ridge(z, prefix: str) -> dict:
@@ -148,6 +187,7 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
                "net_defaults": NET_DEFAULTS, "pipeline_defaults": {k: (list(v) if isinstance(v, tuple) else v)
                                                                  for k, v in asdict(pipeline.Config()).items()}},
               open(os.path.join(folder, "ensemble.json"), "w"), indent=1)
+    _save_offset(art, folder)
 
 
 def load(folder: str) -> dict:
@@ -163,4 +203,5 @@ def load(folder: str) -> dict:
         art["nets"].append({"name": m["name"], "base": m["base"], "config": cfg, "seed": m["seed"],
                             "state": {k: v.float() if v.is_floating_point() else v for k, v in blob["state"].items()},
                             "stats": blob["stats"]})
+    art["offset"] = _load_offset(folder)
     return art
