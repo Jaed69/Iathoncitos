@@ -14,8 +14,8 @@ Cada aviso es un mensaje corto, listo para que el promotor de la comunidad o la 
 
 | | |
 |---|---|
-| Kaggle (leaderboard público) | **0,50175** (starter: 0,428) |
-| Validación temporal local (cortes de junio) | 0,416 |
+| Kaggle (leaderboard público) | **0,50894** (starter: 0,428) |
+| Validación temporal local (cortes de junio) | 0,422 |
 | Error de la temperatura de noche (días no vistos) | **0,86 °C** (GFS interpolado: 3,55 °C) |
 | Avisos de helada (≤ 0 °C) | Detecta 57 % de las horas, con 45 % de falsas alarmas (GFS corregido por altura: 92 % de falsas alarmas) |
 | Peligro de quema alto | Detecta 59 %, con 36 % de falsas alarmas (el GFS nunca llega a "alto") |
@@ -30,7 +30,8 @@ Open-Meteo GFS (17×13, 0.25°)                     app/gfs_forecast.py
         │  ventanas de 5 y 9 horas
         ▼
 Modelo de downscaling (models/, el de Kaggle)     downscaling/ensemble.py
-  ridge sobre la ventana GFS + 8 U-Net con relieve
+  ridge sobre la ventana GFS (más peso a los días recientes)
+  + 8 U-Net con relieve + corrección de T en la mañana
         │  mapas horarios 70×35 a 3 km: RH, T, U, V
         ▼
 Índices: helada por niveles, Fosberg,             app/indices.py
@@ -93,7 +94,7 @@ python -m pytest tests/
 
 ## Reglas que respetamos
 
-- El modelo se entrena y predice **solo con la data oficial** de Kaggle y el relieve oficial: no usa modelos meteorológicos preentrenados ni ajusta nada con el X del test.
+- El modelo se entrena y predice **solo con la data oficial** de Kaggle y el relieve oficial: no usa modelos meteorológicos preentrenados ni ajusta nada con el X del test. La corrección de la temperatura de la mañana se estima en la validación de junio, con la data de entrenamiento.
 - El producto usa **los mismos pesos** de la submission final, alimentados con el GFS de Open-Meteo. Las repeticiones de la temporada seca usan el archivo histórico del mismo GFS, solo para el producto.
 - Semillas fijas y rutas relativas. Entre dos corridas en GPU las predicciones difieren muy poco, porque las operaciones de GPU no son exactamente deterministas.
 
