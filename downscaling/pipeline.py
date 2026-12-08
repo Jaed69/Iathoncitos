@@ -50,6 +50,8 @@ class Config:
     out_scale: str = "var"         # scale of the net output: one per variable ("var"), per pixel
                                    # ("pixel") or per pixel and hour ("pixel_hour")
     scored_weight: float = 1.0
+    arch: str | None = None        # timm backbone with public ImageNet weights as the fine encoder (pretrained.py)
+    enc_lr_mult: float = 0.25      # learning rate of that backbone relative to `lr`
     ft_epochs: int = 0             # recency fine-tune after the fit: epochs on the newest samples (0 = off)
     ft_weeks: float = 3.0          # length of the newest window used by the fine-tune, in weeks
     ft_lr: float = 2e-4            # constant learning rate of the fine-tune
@@ -116,12 +118,27 @@ def _tensors(inp, base_pred, stats, dev):
     return x, h, b, bn, wind
 
 
-def make_model(cfg: Config, static: dict, dev: str) -> DownscaleNet:
+def make_model(cfg: Config, static: dict, dev: str, pretrained: bool = False) -> DownscaleNet:
+    """`pretrained` loads the public ImageNet weights of `cfg.arch` (only needed before training)."""
     feats, _ = features.terrain_features(static)
     slope = torch.tensor(features.slope_vectors(static)) if cfg.use_slope else None
-    return DownscaleNet(len(cfg.lags), torch.tensor(feats), torch.tensor(data.wrf_in_gfs_grid(static)), slope,
-                        wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
-                        n_extra=n_extra(cfg), n_ch=4 + features.N_WIND * int(cfg.wind_feats)).to(dev)
+    kw = dict(wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
+              n_extra=n_extra(cfg), n_ch=4 + features.N_WIND * int(cfg.wind_feats))
+    args = (len(cfg.lags), torch.tensor(feats), torch.tensor(data.wrf_in_gfs_grid(static)), slope)
+    if cfg.arch is None:
+        return DownscaleNet(*args, **kw).to(dev)
+    from .pretrained import PretrainedNet           # imported here: timm is only needed by these members
+    return PretrainedNet(*args, arch=cfg.arch, pretrained=pretrained, **kw).to(dev)
+
+
+def param_groups(model, cfg: Config) -> list[dict]:
+    """Optimizer groups: a pretrained backbone trains at `enc_lr_mult` x lr, everything else at lr."""
+    params = [p for p in model.parameters()]
+    enc = {id(p) for p in model.encoder.parameters()} if cfg.arch is not None else set()
+    if not enc:
+        return [{"params": params, "lr": cfg.lr}]
+    return [{"params": [p for p in params if id(p) in enc], "lr": cfg.lr * cfg.enc_lr_mult},
+            {"params": [p for p in params if id(p) not in enc], "lr": cfg.lr}]
 
 
 def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None, sample_w=None) -> dict:
@@ -160,14 +177,15 @@ def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None, 
     start = torch.searchsorted(h[order], torch.arange(24, device=dev))
     count = torch.bincount(h, minlength=24)
     use_amp = cfg.amp and dev == "cuda"
-    model = make_model(cfg, static, dev)
+    model = make_model(cfg, static, dev, pretrained=True)
     ema = copy.deepcopy(model).eval()
     for p in ema.parameters():
         p.requires_grad_(False)
     n = len(x)
     steps = cfg.epochs * int(np.ceil(n / cfg.bs))
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.wd)
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg.lr, total_steps=steps, pct_start=0.15)
+    opt = torch.optim.AdamW(param_groups(model, cfg), lr=cfg.lr, weight_decay=cfg.wd)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in opt.param_groups], total_steps=steps,
+                                                pct_start=0.15)
     t0, step = time.time(), 0
 
     def run_epoch(idx, opt, sched, ema_decay):

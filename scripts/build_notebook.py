@@ -12,7 +12,7 @@ import os
 import nbformat as nbf
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-MODULES = ["data", "linear", "features", "model", "pipeline", "ensemble", "submit"]
+MODULES = ["data", "linear", "features", "model", "pipeline", "pretrained", "ensemble", "submit"]
 
 md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
 cells = [md("""# Hackathon IA PUCP 2026 · Notebook de la submission final — equipo Iathoncitos
@@ -22,7 +22,7 @@ De la data oficial al `submission.csv` final, de principio a fin y **solo con la
 **Modelo.** Un ensamble de dos familias que se equivocan en cosas distintas:
 
 1. **Base lineal**: una regresión ridge que lleva la ventana completa del GFS (5 horas, todas las celdas) a cada píxel de 3 km, más una regresión por píxel para la hora 00 UTC (a esa hora el WRF se reinicia desde el GFS). El viento (U y V) sale de una segunda ridge que además recibe canales no lineales calculados del mismo GFS: velocidad, velocidad × viento, temperatura × viento, rango térmico de 24 h e índice de calma. Las dos ridges dan más peso a los días recientes (peso exp(−edad / 40 días)), porque el test (julio) sigue la deriva hacia la estación seca.
-2. **Redes U-Net** (8, con ventanas de 5 y 9 horas) que corrigen una base simple usando el relieve y la hora del día. No son solo semillas distintas: algunas reciben los canales de viento y otra el mínimo, máximo y media de las 24 h alrededor, porque redes con entradas distintas se equivocan en cosas distintas.
+2. **Redes U-Net** (12, con ventanas de 5 y 9 horas) que corrigen una base simple usando el relieve y la hora del día. No son solo semillas distintas: algunas reciben los canales de viento y otra el mínimo, máximo y media de las 24 h alrededor, porque redes con entradas distintas se equivocan en cosas distintas. Cuatro usan como encoder una red preentrenada pública de ImageNet (ConvNeXt-nano y RegNetY-016, vía `timm`): solas rinden menos, pero sus errores se parecen menos a los del resto y por eso suman al promedio.
 
 La predicción final promedia las redes y las mezcla con la base lineal, con un peso por variable.
 

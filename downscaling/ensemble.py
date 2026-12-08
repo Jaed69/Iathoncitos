@@ -5,6 +5,7 @@ Members
   come from a second ridge that also sees the nonlinear wind channels (features.wind_channels).
 - nets: U-Nets that correct a simple base ("clim" = hourly climatology, "local" = climatology +
   per-pixel OLS on the interpolated GFS). Several seeds are averaged: the seed variance is large.
+  Four of them use a public ImageNet-pretrained backbone as encoder, for error diversity.
 - hour 00 UTC always comes from the per-pixel OLS (it is the WRF initial condition).
 
 The same `predict` is used for the Kaggle submission and by the product (live GFS from Open-Meteo).
@@ -48,6 +49,11 @@ RECIPE = [
     ("local9", "local", dict(lags=L9), (0, 1, 2)),
     ("clim9", "clim", dict(lags=L9, use_base=False), (0,)),
     ("clim9wf", "clim", dict(lags=L9, use_base=False, wind_feats=True), (1,)),
+    # Fine encoder = a public ImageNet-pretrained backbone (pretrained.py). Weaker alone than local9, but their
+    # errors correlate 0.88-0.93 with the other nets (0.95 among those): +0.0014 / +0.0029 on the June folds.
+    ("cnx9", "local", dict(lags=L9, arch="convnext_nano"), (0, 1)),
+    ("cnx9wf", "local", dict(lags=L9, arch="convnext_nano", wind_feats=True), (0,)),
+    ("reg9", "local", dict(lags=L9, arch="regnety_016"), (0,)),
 ]
 NET_DEFAULTS = dict(epochs=20)
 
