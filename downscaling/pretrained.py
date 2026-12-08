@@ -8,7 +8,7 @@ skip connections; the output is resized back to 70x35. The head is zero-initiali
 BatchNorm layers of the backbone run with frozen statistics: `pipeline.fit_stage2` averages the weights with an EMA
 that only touches parameters, not buffers, so running statistics would stay at their ImageNet values at inference.
 Recipe members select this net with `pipeline.Config(arch=..., enc_lr_mult=...)`. `use(...)` is the hook of the
-experiments (e20, e21): it swaps `pipeline.make_model` and the optimizer factories for the duration of a with-block.
+experiments (e20, e21): it swaps `pipeline.make_model` and `pipeline.param_groups` for the duration of a with-block.
 """
 from __future__ import annotations
 
@@ -36,7 +36,13 @@ class PretrainedNet(DownscaleNet):
         cin_f = wc + (n_frames + n_extra) * n_ch + static.shape[0] + n_map + (4 if use_base else 0) + (2 if slope is not None else 0)
         local = os.path.expanduser(f"~/.cache/e20_weights/{arch}.safetensors")     # manual copy of the hub file, if present
         kw = dict(pretrained_cfg_overlay=dict(file=local)) if pretrained and os.path.exists(local) else {}
-        self.encoder = timm.create_model(arch, pretrained=pretrained, features_only=True, in_chans=cin_f, **kw)
+        try:
+            self.encoder = timm.create_model(arch, pretrained=pretrained, features_only=True, in_chans=cin_f, **kw)
+        except Exception as e:
+            if not pretrained:
+                raise
+            raise RuntimeError(f"could not load the public ImageNet weights of {arch}: training this member needs "
+                               f"internet access (timm downloads them) or a copy at {local}") from e
         ch = self.encoder.feature_info.channels()
         dch = [min(max(8 * (c // 8), 8), 128) for c in ch]
         self.dec = nn.ModuleList([FiLMBlock((dch[i + 1] if i + 1 < len(ch) - 1 else ch[-1]) + ch[i], dch[i], emb, drop)
@@ -95,33 +101,24 @@ class PretrainedNet(DownscaleNet):
 @contextlib.contextmanager
 def use(arch: str, freeze_stages: int = 0, enc_lr_mult: float = 0.25, pretrained: bool = True):
     """Make `pipeline.fit_stage2` / `predict_stage2` build a PretrainedNet and train its backbone at enc_lr_mult x lr."""
-    orig_make, orig_adamw, orig_sched = pipeline.make_model, torch.optim.AdamW, torch.optim.lr_scheduler.OneCycleLR
-    holder = {}
+    orig_make, orig_groups = pipeline.make_model, pipeline.param_groups
+    want_weights = pretrained
 
-    def make(cfg, static, dev, pretrained=pretrained):
+    def make(cfg, static, dev, pretrained=False):
         net = orig_make(cfg, static, dev)               # DownscaleNet: reuse its terrain features / grid arguments
-        m = PretrainedNet(len(cfg.lags), net.static[0].cpu(), net.grid[0].cpu(), None if net.slope is None else net.slope[0].cpu(),
-                          wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
-                          n_extra=pipeline.n_extra(cfg), n_ch=net.cblocks[0].c1.in_channels // (len(cfg.lags) + pipeline.n_extra(cfg)),
-                          arch=arch, pretrained=pretrained, freeze_stages=freeze_stages).to(dev)
-        holder["model"] = m
-        return m
+        return PretrainedNet(len(cfg.lags), net.static[0].cpu(), net.grid[0].cpu(), None if net.slope is None else net.slope[0].cpu(),
+                             wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
+                             n_extra=pipeline.n_extra(cfg), n_ch=net.cblocks[0].c1.in_channels // (len(cfg.lags) + pipeline.n_extra(cfg)),
+                             arch=arch, pretrained=pretrained and want_weights, freeze_stages=freeze_stages).to(dev)
 
-    def groups(params, lr):
-        enc = {id(p) for p in holder["model"].encoder.parameters()}
-        params = [p for p in params if p.requires_grad]
-        return [{"params": [p for p in params if id(p) in enc], "mult": enc_lr_mult},
-                {"params": [p for p in params if id(p) not in enc], "mult": 1.0}]
+    def groups(model, cfg):
+        enc = {id(p) for p in model.encoder.parameters()}
+        params = [p for p in model.parameters() if p.requires_grad]
+        return [{"params": [p for p in params if id(p) in enc], "lr": cfg.lr * enc_lr_mult},
+                {"params": [p for p in params if id(p) not in enc], "lr": cfg.lr}]
 
-    def adamw(params, lr, weight_decay):
-        gs = groups(list(params), lr)
-        return orig_adamw([{**g, "lr": lr * g["mult"]} for g in gs], lr=lr, weight_decay=weight_decay)
-
-    def onecycle(opt, max_lr, total_steps, pct_start):
-        return orig_sched(opt, max_lr=[max_lr * g["mult"] for g in opt.param_groups], total_steps=total_steps, pct_start=pct_start)
-
-    pipeline.make_model, torch.optim.AdamW, torch.optim.lr_scheduler.OneCycleLR = make, adamw, onecycle
+    pipeline.make_model, pipeline.param_groups = make, groups
     try:
         yield
     finally:
-        pipeline.make_model, torch.optim.AdamW, torch.optim.lr_scheduler.OneCycleLR = orig_make, orig_adamw, orig_sched
+        pipeline.make_model, pipeline.param_groups = orig_make, orig_groups

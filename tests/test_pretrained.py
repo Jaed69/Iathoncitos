@@ -57,3 +57,30 @@ def test_encoder_trains_at_a_lower_learning_rate_and_a_plain_net_has_one_group()
     cfg0 = pipeline.Config(wc=8, w=8, n_map=2, lr=1e-3)
     g0 = pipeline.param_groups(pipeline.make_model(cfg0, static, "cpu"), cfg0)
     assert len(g0) == 1 and g0[0]["lr"] == 1e-3
+
+
+def test_use_hook_builds_an_optimizer_and_scheduler_that_step_with_the_encoder_at_the_lower_rate():
+    from downscaling import pipeline
+    static = _static()
+    cfg = pipeline.Config(wc=8, w=8, n_map=2, lr=1e-3)                  # experiments leave cfg.arch unset
+    with pretrained.use("convnext_atto", enc_lr_mult=0.5, pretrained=False):
+        net = pipeline.make_model(cfg, static, "cpu", pretrained=True)   # the call fit_stage2 makes
+        assert isinstance(net, pretrained.PretrainedNet)
+        opt = torch.optim.AdamW(pipeline.param_groups(net, cfg), lr=cfg.lr, weight_decay=cfg.wd)
+        sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=[g["lr"] for g in opt.param_groups], total_steps=4)
+        assert [g["max_lr"] for g in opt.param_groups] == [0.5e-3, 1e-3]
+        opt.step()
+        sched.step()
+    assert type(pipeline.make_model(cfg, static, "cpu")) is not pretrained.PretrainedNet   # hook removed on exit
+
+
+def test_missing_pretrained_weights_fail_with_a_clear_message(monkeypatch):
+    import pytest
+
+    def boom(*a, **k):
+        raise OSError("no network")
+
+    monkeypatch.setattr(pretrained.timm, "create_model", boom)
+    with pytest.raises(RuntimeError, match="ImageNet weights of resnet18"):
+        pretrained.PretrainedNet(
+            3, torch.randn(9, 70, 35), torch.rand(70, 35, 2), arch="resnet18", pretrained=True, wc=8, w=8, n_map=2)
