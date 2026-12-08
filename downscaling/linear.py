@@ -72,18 +72,24 @@ def predict_ridge(model: dict, W: np.ndarray, times) -> np.ndarray:
     return out.reshape(len(W), 70, 35, -1) + model["yclim"][h]
 
 
-def fit_pixel_ols(Xi: np.ndarray, Y: np.ndarray) -> np.ndarray:
+def fit_pixel_ols(Xi: np.ndarray, Y: np.ndarray, weights=None) -> np.ndarray:
     """Per-pixel OLS of the 4 WRF variables on the 4 interpolated GFS variables + intercept.
 
-    Xi, Y: (n, 70, 35, 4). Returns coefficients (70, 35, 5, 4).
+    Xi, Y: (n, 70, 35, 4). Returns coefficients (70, 35, 5, 4). Optional sample `weights` (mean 1 after
+    normalising); None keeps the plain least squares.
     """
     n = len(Xi)
     A = np.concatenate([Xi, np.ones(Xi.shape[:-1] + (1,), Xi.dtype)], -1).astype(np.float64)
-    mu = A.mean(0, keepdims=True)
+    if weights is None:
+        mu = A.mean(0, keepdims=True)
+        w = np.ones(n)
+    else:
+        w = np.asarray(weights, np.float64) / np.mean(weights)
+        mu = np.einsum("n,nrci->rci", w, A)[None] / n
     mu[..., -1] = 0                                        # centre regressors, keep the intercept
     A = A - mu
-    G = np.einsum("nrci,nrcj->rcij", A, A) + 1e-6 * n * np.eye(5)
-    R = np.einsum("nrci,nrcv->rciv", A, Y.astype(np.float64))
+    G = np.einsum("nrci,nrcj->rcij", A, A * w[:, None, None, None]) + 1e-6 * n * np.eye(5)
+    R = np.einsum("nrci,nrcv->rciv", A * w[:, None, None, None], Y.astype(np.float64))
     coef = np.linalg.solve(G, R)                           # (70, 35, 5, 4)
     coef[..., -1, :] -= np.einsum("rci,rciv->rcv", mu[0], coef)
     return coef.astype(np.float32)
@@ -108,15 +114,28 @@ def predict_linear_base(model: dict, W, Xi, times) -> np.ndarray:
     return out
 
 
-def fit_local_base(Xi, Y, times) -> dict:
+def fit_local_base(Xi, Y, times, tau_days: float | None = None, clim_days: float | None = None) -> dict:
     """Climatology + per-pixel OLS of the Y anomaly on the interpolated-GFS anomaly (4 variables).
 
     Only 5 coefficients per pixel and variable, so it barely over-fits and it follows the GFS level
     linearly (a colder or drier month shifts the prediction the same way). Hour 00 has its own OLS.
+
+    Both options are off by default (the plain fit above). `tau_days` weights climatologies and the OLS by
+    exp(-age / tau) (hour 00 stays unweighted). `clim_days` takes the climatologies from the last
+    `clim_days` days of the block only; the OLS still uses every sample.
     """
     h = data.hour(times)
-    xclim, yclim = data.climatology(Xi, times), data.climatology(Y, times)
-    return {"xclim": xclim, "yclim": yclim, "coef": fit_pixel_ols(Xi - xclim[h], Y - yclim[h]),
+    if tau_days is None and clim_days is None:
+        xclim, yclim, w = data.climatology(Xi, times), data.climatology(Y, times), None
+    elif clim_days is not None:
+        ts = pd.to_datetime(np.asarray(times), format="%Y%m%d%H")
+        last = np.asarray(ts > ts.max() - pd.Timedelta(days=clim_days))
+        xclim, yclim = data.climatology(Xi[last], np.asarray(times)[last]), data.climatology(Y[last], np.asarray(times)[last])
+        w = None
+    else:
+        w = recency_weights(times, tau_days)
+        xclim, yclim = _wclim(Xi, times, w), _wclim(Y, times, w)
+    return {"xclim": xclim, "yclim": yclim, "coef": fit_pixel_ols(Xi - xclim[h], Y - yclim[h], w),
             "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0])}
 
 
