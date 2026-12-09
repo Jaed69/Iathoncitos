@@ -1,7 +1,9 @@
-# Alerta Chacra 3 km · Iathoncitos
+# Alerta Chacra · Iathoncitos
 
 **Avisos de helada y de peligro de quema, caserío por caserío, para la Cordillera Blanca y Conchucos (Áncash).**
 Hackathon IA PUCP 2026 · DSC PUCP × IA-PUCP.
+
+**Producto en vivo: https://jaed69.github.io/Iathoncitos/**
 
 El pronóstico global (GFS, 27 km) no distingue el fondo del valle de la puna. Nuestro modelo de downscaling, el mismo que enviamos a Kaggle, lo convierte en mapas de 3 km de temperatura, humedad y viento, hora por hora y 48 horas adelante. Con esos mapas, el producto avisa:
 
@@ -21,7 +23,7 @@ Cada aviso es un mensaje corto, listo para que el promotor de la comunidad o la 
 | Peligro de quema alto | Detecta 59 %, con 36 % de falsas alarmas (el GFS nunca llega a "alto") |
 | Inferencia | ~8 s para 28 horas en CPU, sin GPU |
 
-La verificación completa la genera `python -m app.verify` y se ve en la pestaña "¿Qué tan bien acierta?" del sitio.
+La verificación completa la genera `python -m app.verify` y se ve en la sección "¿Y acierta?" del sitio.
 
 ## Cómo funciona
 
@@ -55,7 +57,8 @@ docs/data/*.json  →  sitio estático (Leaflet)     app/build.py, docs/
 │   └── experiments/                ← experimentos de validación (e01–e12)
 ├── models/                   ← pesos finales (368 MB): linear.npz, 14 redes .pt, ensemble.json
 ├── app/                      ← producto: gfs_forecast, forecast, indices, places, alerts, verify, build
-├── docs/                     ← sitio estático + docs/data/*.json (en vivo, repeticiones y verificación)
+├── docs/                     ← sitio (web instalable) + docs/data/*.json (en vivo, repeticiones y verificación)
+├── pitch/                    ← animación de 47 s para el video (HyperFrames): alerta-chacra.mp4
 ├── tests/                    ← pytest
 ├── scripts/                  ← setup.sh (entorno + data), build_notebook.py
 └── reports/, research_notes/ ← investigación (modelo y producto)

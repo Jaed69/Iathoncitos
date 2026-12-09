@@ -29,3 +29,20 @@ def test_every_place_falls_inside_the_grid_with_farm_bands_capped():
         assert p["bands"]
         if p["kind"] == "pueblo":
             assert max(b["z0"] for b in p["bands"]) < places.FARM_TOP
+
+
+def test_restart_hour_is_bridged_between_its_neighbours():
+    """The reference restarts at 00 UTC and that hour jumps away from 23 and 01 UTC; the product keeps the series continuous."""
+    times = np.array(["2026120822", "2026120823", "2026120900", "2026120901", "2026120902"])
+    pred = np.zeros((5, 2, 2, 4), np.float32)
+    pred[:, ..., 1] = np.array([10, 9, 3, 7, 6], np.float32)[:, None, None]
+    out = forecast.bridge_restart_hour(pred, times)
+    assert out[2, 0, 0, 1] == 8.0                       # mean of 23 and 01 UTC
+    assert np.array_equal(out[[0, 1, 3, 4]], pred[[0, 1, 3, 4]])
+    assert pred[2, 0, 0, 1] == 3.0                      # the input is not modified
+
+
+def test_restart_hour_at_the_edge_or_after_a_gap_is_left_alone():
+    times = np.array(["2026120900", "2026120901", "2026120923", "2026121100"])
+    pred = np.arange(4 * 4, dtype=np.float32).reshape(4, 1, 1, 4)
+    assert np.array_equal(forecast.bridge_restart_hour(pred, times), pred)
