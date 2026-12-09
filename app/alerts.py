@@ -52,12 +52,20 @@ def frost_summary(t_local, temp, sigma: float, offset: float = indices.ALERT_OFF
     }
 
 
-def burn_summary(t_local, temp, rh, wind) -> dict:
-    """One day (daylight hours) of temperature (°C), RH (%) and wind (m/s) at one place."""
-    ffwi = indices.fosberg(temp, rh, wind)
+def burn_summary(t_local, temp, rh, wind, rain24=None) -> dict:
+    """One day (daylight hours) of temperature (°C), RH (%) and wind (m/s) at one place.
+
+    `rain24` (mm fallen in the 24 hours before each hour, from outside the model) wets the index."""
+    dry = indices.fosberg(temp, rh, wind)
+    ffwi = dry if rain24 is None else dry * indices.rain_damping(rain24)
     level = indices.burn_danger(ffwi, indices.BURN_ALERT_LEVELS)
     k = int(np.argmax(ffwi))
+    rain = {} if rain24 is None else {
+        "rain_mm": round(float(np.max(rain24)), 1),
+        "rain_lowered": bool(level.max() < indices.burn_danger(dry, indices.BURN_ALERT_LEVELS).max()),
+    }
     return {
+        **rain,
         "level": int(level.max()),
         "ffwi_max": int(round(float(ffwi[k]))),
         "peak_time": hhmm(t_local[k]),
@@ -102,6 +110,9 @@ def burn_message(place: str, day: str, s: dict) -> str:
     lines = [f"🔥 Peligro de que una quema se escape: {name} el {day} en {place}.",
              f"Lo peor cerca de las {s['peak_time']}: humedad {s['rh_min']} % y viento hasta "
              f"{s['wind_max_kmh']:.0f} km/h."]
+    if s.get("rain_lowered"):
+        lines.append(f"El pronóstico global marca unos {s['rain_mm']:.0f} mm de lluvia en 24 horas: "
+                     "con el pasto húmedo el peligro baja.")
     if s["level"] >= 2:
         lines.append("No queme: con este aire seco y viento el fuego se escapa a los cerros.")
     if s["low_hours"]:

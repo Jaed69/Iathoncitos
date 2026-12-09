@@ -18,9 +18,9 @@ Cada aviso es un mensaje corto, listo para que el promotor de la comunidad o la 
 |---|---|
 | Kaggle (leaderboard público) | **0,51456** (starter: 0,428) |
 | Validación temporal local (cortes de junio) | 0,422 |
-| Error de la temperatura de noche (días no vistos) | **0,86 °C** (GFS interpolado: 3,55 °C) |
-| Avisos de helada (≤ 0 °C) | Detecta 57 % de las horas, con 45 % de falsas alarmas (GFS corregido por altura: 92 % de falsas alarmas) |
-| Peligro de quema alto | Detecta 59 %, con 36 % de falsas alarmas (el GFS nunca llega a "alto") |
+| Error de la temperatura de noche (días no vistos) | **0,85 °C** (GFS interpolado: 3,55 °C) |
+| Avisos de helada (≤ 0 °C) | Detecta 59 % de las horas, con 44 % de falsas alarmas (GFS corregido por altura: 92 % de falsas alarmas) |
+| Peligro de quema alto | Detecta 60 %, con 36 % de falsas alarmas (el GFS nunca llega a "alto") |
 | Inferencia | ~8 s para 28 horas en CPU, sin GPU |
 
 La verificación completa la genera `python -m app.verify` y se ve en la sección "¿Y acierta?" del sitio.
@@ -104,7 +104,7 @@ python -m pytest tests/
 
 ## Limitaciones
 
-No pronostica lluvia: el peligro de quema no sabe si los pastos están mojados. El modelo suaviza los extremos, por eso los avisos de helada se activan desde +0,5 °C pronosticados (regla calibrada en la validación). Cada píxel promedia 3 km: no sirve para cumbres, y en hondonadas la helada puede ser más fuerte. No reemplaza los avisos oficiales de [SENAMHI](https://www.senamhi.gob.pe/).
+El modelo no pronostica lluvia: el producto toma la lluvia del GFS (Open-Meteo, 27 km) para bajar el peligro de quema cuando el pasto está húmedo, y un aguacero local puede no aparecer. El modelo suaviza los extremos, por eso los avisos de helada se activan desde +0,5 °C pronosticados (regla calibrada en la validación). Cada píxel promedia 3 km: no sirve para cumbres, y en hondonadas la helada puede ser más fuerte. No reemplaza los avisos oficiales de [SENAMHI](https://www.senamhi.gob.pe/).
 
 ## Equipo
 

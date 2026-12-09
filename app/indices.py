@@ -20,6 +20,7 @@ from scipy.stats import norm
 FROST_LEVELS = (2.0, 0.0, -2.0, -5.0)          # tier 1..4 when T <= level
 FROST_NAMES = ("sin helada", "vigilancia", "helada", "helada fuerte", "helada severa")
 BURN_LEVELS = (15.0, 30.0, 50.0)               # FFWI thresholds for classes 1..3 (design choice)
+RAIN_DRY, RAIN_SOAKED = 0.5, 5.0               # mm in 24 h: no effect below, no burn danger above
 BURN_NAMES = ("bajo", "moderado", "alto", "muy alto")
 # Warning rules calibrated on the validation fold (16-30 Jun 2024, `python -m app.verify`): the model
 # smooths extremes (+1.06 °C bias on frost hours), so a forecast <= 0.5 °C already warns of frost
@@ -70,6 +71,15 @@ def fosberg(t, rh, wind):
     x = np.clip(m / 30.0, 0.0, 1.0)
     eta = 1 - 2 * x + 1.5 * x ** 2 - 0.5 * x ** 3
     return np.clip(eta * np.sqrt(1 + u ** 2) / 0.3002, 0.0, 100.0)
+
+
+def rain_damping(rain24):
+    """Factor 0-1 for the Fosberg index from the rain (mm) of the previous 24 hours.
+
+    Fosberg has no rain term. Up to RAIN_DRY mm the grass counts as dry (factor 1); from RAIN_SOAKED
+    mm it counts as soaked (factor 0); linear in between. The limits are a design choice, not a fit."""
+    r = np.asarray(rain24, float)
+    return np.clip(1.0 - (r - RAIN_DRY) / (RAIN_SOAKED - RAIN_DRY), 0.0, 1.0)
 
 
 def hot_dry_windy(t, rh, wind):
