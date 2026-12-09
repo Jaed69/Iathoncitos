@@ -108,6 +108,6 @@ El modelo no pronostica lluvia: el producto toma la lluvia del GFS (Open-Meteo, 
 
 ## Equipo
 
-Iathoncitos — Jhamil Brijan Peña Cárdenas, [Nombre 2], [Nombre 3], [Nombre 4].
+Iathoncitos — Jhamil Brijan Peña Cárdenas, Tatiana Samira Ñahue Ticona, Oscar Céspedes.
 
 Para sumarte al equipo: en Kaggle acepta la invitación al equipo **Iathoncitos** y las reglas de la competencia, crea tu propio token de API y corre `bash scripts/setup.sh`.
