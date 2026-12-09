@@ -23,7 +23,11 @@ WINDOW_H = 24
 
 def _get(url: str, params: dict, retries: int = 4) -> list[dict]:
     for attempt in range(retries):
-        r = requests.get(url, params=params, timeout=60)
+        try:
+            r = requests.get(url, params=params, timeout=60)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError):
+            time.sleep(10 * (attempt + 1))     # slow or dropped connection: retry
+            continue
         if r.status_code == 200:
             js = r.json()
             return js if isinstance(js, list) else [js]
