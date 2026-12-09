@@ -10,7 +10,7 @@ and the ones the product loads. Written by `train/submission_notebook.ipynb`
 | `net_local5_s0.pt`, `net_local9_s*.pt` | U-Nets that correct the local base, 5- and 9-hour windows |
 | `net_local5wf_s1.pt`, `net_local5day_s2.pt` | The 5-hour net with the nonlinear wind channels, and with the minimum, maximum and mean of the surrounding 24 h |
 | `net_clim9_s0.pt`, `net_clim9wf_s1.pt` | U-Nets that correct the hourly climatology, 9-hour window, without and with the wind channels |
-| `net_cnx9_s*.pt`, `net_cnx9wf_s0.pt`, `net_reg9_s0.pt` | Nets on the local base whose encoder is a public ImageNet-pretrained backbone from `timm` (ConvNeXt-nano, the same with the wind channels, RegNetY-016), fine-tuned; loading them needs `timm` but no download |
+| `net_cnx9_s*.pt`, `net_cnx9wf_s0.pt`, `net_cnxt9_s0.pt`, `net_reg9_s*.pt`, `net_r26d9_s0.pt` | Nets on the local base whose encoder is a public ImageNet-pretrained backbone from `timm` (ConvNeXt-nano, the same with the wind channels, ConvNeXt-tiny, RegNetY-016, ResNet-26d), fine-tuned; loading them needs `timm` but no download |
 | `offset.json` | Per-hour additive correction of RH and T |
 | `ensemble.json` | Members, their configuration and the blend weights |
 

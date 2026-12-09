@@ -75,25 +75,6 @@
    }
   },
   {
-   "file": "net_local9_s1.pt",
-   "name": "local9",
-   "base": "local",
-   "seed": 1,
-   "config": {
-    "lags": [
-     4,
-     3,
-     2,
-     1,
-     0,
-     -1,
-     -2,
-     -3,
-     -4
-    ]
-   }
-  },
-  {
    "file": "net_local9_s2.pt",
    "name": "local9",
    "base": "local",
@@ -233,6 +214,66 @@
     ],
     "arch": "regnety_016"
    }
+  },
+  {
+   "file": "net_reg9_s1.pt",
+   "name": "reg9",
+   "base": "local",
+   "seed": 1,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "regnety_016"
+   }
+  },
+  {
+   "file": "net_r26d9_s0.pt",
+   "name": "r26d9",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "resnet26d"
+   }
+  },
+  {
+   "file": "net_cnxt9_s0.pt",
+   "name": "cnxt9",
+   "base": "local",
+   "seed": 0,
+   "config": {
+    "lags": [
+     4,
+     3,
+     2,
+     1,
+     0,
+     -1,
+     -2,
+     -3,
+     -4
+    ],
+    "arch": "convnext_tiny"
+   }
   }
  ],
  "net_defaults": {
@@ -271,6 +312,7 @@
   "amp": true,
   "out_scale": "var",
   "scored_weight": 1.0,
+  "rmse_loss": 0.0,
   "arch": null,
   "enc_lr_mult": 0.25,
   "ft_epochs": 0,

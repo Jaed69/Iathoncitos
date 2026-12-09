@@ -8,17 +8,17 @@
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-Un ensamble de dos familias que se equivocan en cosas distintas. La **base lineal** es una regresión ridge multisalida (en forma dual) que lleva la ventana de 5 horas del GFS (t−2 a t+2, todas las celdas y variables) a cada píxel de 3 km. A eso se suma una regresión por píxel para la hora 00 UTC, cuando el WRF se reinicia desde el GFS. Las **redes** son 8 U-Net condicionadas por la hora del día (FiLM). Corrigen una base simple (climatología o regresión local por píxel) usando las ventanas de 5 y 9 horas del GFS, el relieve oficial (altura, pendientes, laplaciano, TPI, diferencia con la celda del GFS) y un mapa aprendido. Se entrenan con 3 semillas por receta y se promedian sus pesos con EMA. La predicción final mezcla las redes y la base lineal con un peso por variable.
+Un ensamble de dos familias que se equivocan en cosas distintas. La **base lineal** es una regresión ridge multisalida (en forma dual) que lleva la ventana de 5 horas del GFS (t−2 a t+2, todas las celdas y variables) a cada píxel de 3 km. A eso se suma una regresión por píxel para la hora 00 UTC, cuando el WRF se reinicia desde el GFS, más una ridge sobre el campo completo del GFS que corrige el residuo de esa hora. Las **redes** son 14 U-Net condicionadas por la hora del día (FiLM); en 7 de ellas el encoder es una red pública preentrenada en ImageNet (ConvNeXt-nano y tiny, RegNetY-016, ResNet-26d, vía `timm`), que solas rinden menos pero se equivocan distinto y suman al promedio. Corrigen una base simple (climatología o regresión local por píxel) usando las ventanas de 5 y 9 horas del GFS, el relieve oficial (altura, pendientes, laplaciano, TPI, diferencia con la celda del GFS) y un mapa aprendido. Las recetas difieren en sus entradas (canales de viento, contexto de 24 h, base), no solo en la semilla, y se promedian sus pesos con EMA. La predicción final mezcla las redes y la base lineal con un peso por variable, y resta el sesgo medio de RH y T por hora medido en la validación de junio (reducido al 80 %).
 
 La pérdida es la métrica oficial: la suma de √MSE de cada variable dividida entre su denominador fijo. La validación fue temporal y siempre hacia adelante, nunca aleatoria: se entrena con todo lo anterior a un corte y se valida en las semanas siguientes (cortes en mayo, el 1 de junio y el 16 de junio), solo en las horas que evalúa Kaggle.
 
 | | |
 |---|---|
-| Arquitectura | Ridge sobre la ventana GFS (5 h) + OLS por píxel para las 00 UTC + 8 U-Net con FiLM por hora, mezcla por variable |
-| Parámetros / tamaño de los pesos | ~1,5 M por U-Net (12 M en total) + ridge comprimido (SVD de rango 600); 79 MB en `models/` |
-| Score en el leaderboard público | 0,50175 |
-| Score en tu validación local | 0,416 (promedio de los dos cortes de junio); 0,393 en la segunda quincena de junio |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | ~4 s para 28 horas en CPU (AMD Ryzen AI 7 350, 8 hilos), sin GPU |
+| Arquitectura | Ridge sobre la ventana GFS (5 h) + OLS por píxel para las 00 UTC + residuo ridge a las 00 UTC + 14 U-Net con FiLM por hora (7 con encoder preentrenado de ImageNet), mezcla por variable + corrección por hora de RH y T |
+| Parámetros / tamaño de los pesos | ~1,5 M por U-Net propia (7 redes, 10,6 M) y 13–31 M por red con encoder preentrenado (7 redes, 130 M) + ridge comprimido (SVD de rango 600); 368 MB en `models/` (ningún archivo pasa de 65 MB) |
+| Score en el leaderboard público | 0,51456 |
+| Score en tu validación local | 0,4116 en la segunda quincena de junio (entrenado hasta el 15 de junio), sección 3 del notebook |
+| Tiempo de inferencia (24 horas de pronóstico) y hardware | ~8 s para 28 horas en CPU (AMD Ryzen AI 7 350, 8 hilos), sin GPU |
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
