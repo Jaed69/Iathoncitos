@@ -71,3 +71,24 @@ def test_fields_lower_the_fire_index_only_where_it_rained():
     assert wet["ffwi"][0, 0, 0] == 0.0
     assert np.allclose(wet["ffwi"][:, 1:, 1:], dry["ffwi"][:, 1:, 1:])
     assert np.allclose(wet["t"], dry["t"])
+
+
+def test_rain_request_retries_after_a_network_timeout(monkeypatch):
+    calls = []
+
+    class Ok:
+        status_code = 200
+
+        def json(self):
+            return {"hourly": {"time": [], "precipitation": []}}
+
+    def fake_get(url, params=None, timeout=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise rain.requests.exceptions.ReadTimeout("slow")
+        return Ok()
+
+    monkeypatch.setattr(rain.requests, "get", fake_get)
+    monkeypatch.setattr(rain.time, "sleep", lambda s: None)
+    assert rain._get("https://example.invalid", {}) == [{"hourly": {"time": [], "precipitation": []}}]
+    assert len(calls) == 2
