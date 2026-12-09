@@ -147,11 +147,12 @@
             <li><b>Nuestro modelo</b>, el mismo que compitió en Kaggle, lo lleva a 3 km usando el relieve: temperatura, humedad y viento, hora por hora, 48 horas adelante.</li>
             <li><b>Helada:</b> mira las chacras y pastos de cada pueblo por franjas de altura, hasta 4 500 m. Niveles: vigilancia (2 °C o menos), helada (0 °C), fuerte (−2 °C, daña la papa) y severa (−5 °C).</li>
             <li><b>Quema:</b> el índice de Fosberg junta temperatura, humedad y viento y dice qué tan fácil se escapa un fuego, hora por hora.</li>
+            <li><b>Lluvia:</b> si el pronóstico global marca lluvia en las últimas 24 horas, el peligro de quema baja, porque el pasto está húmedo.</li>
             <li><b>El aviso</b> sale en palabras simples, con lo que hay que hacer, para que el promotor o la municipalidad lo comparta.</li>
           </ol>
           <h3>Lo que no hace</h3>
           <ul class="limits">
-            <li>No pronostica lluvia ni nieve: el aviso de quema no sabe si el pasto está mojado.</li>
+            <li>Nuestro modelo no pronostica lluvia ni nieve. La lluvia del aviso de quema viene del pronóstico global, en cuadros de 27 km: un aguacero local puede no aparecer.</li>
             <li>Cada cuadro promedia 3 km. En hondonadas y fondos de quebrada la helada puede ser más fuerte.</li>
             <li>No reemplaza los avisos oficiales de <a href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">SENAMHI</a>.</li>
           </ul>

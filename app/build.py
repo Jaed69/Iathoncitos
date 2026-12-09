@@ -49,7 +49,7 @@ def payload(run: dict, mode: str, title: str) -> dict:
             "frost_levels": list(indices.FROST_LEVELS), "frost_names": list(indices.FROST_NAMES),
             "frost_offset": indices.ALERT_OFFSET_T,
             "burn_levels": list(indices.BURN_ALERT_LEVELS), "burn_names": list(indices.BURN_NAMES),
-            "sigma_t": sigma(),
+            "sigma_t": sigma(), "rain": "rain24" in f,
         },
         "dem": _flat(st["dem"]),
         "hourly": {"t": [_flat(x, 10) for x in f["t"]], "rh": [_flat(x) for x in f["rh"]],
