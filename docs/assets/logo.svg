@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Alerta Chacra">
+  <rect width="64" height="64" rx="15" fill="#1B2140"/>
+  <circle cx="46" cy="17" r="6" fill="#E9B13A"/>
+  <path d="M6 50 22 23l7 10 7-13 22 30z" fill="#F7F3EA"/>
+  <path d="M22 23l7 10 7-13 5.5 12.4-5.5 4.6-6-5.5-7.5 6.5-5-6.2z" fill="#9CC3EE"/>
+  <path d="M6 50h52" stroke="#E9B13A" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

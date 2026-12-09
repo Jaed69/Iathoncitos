@@ -47,6 +47,22 @@ def downscale(X, times) -> np.ndarray:
     return ensemble.predict(model(), X, times)
 
 
+def bridge_restart_hour(pred: np.ndarray, times) -> np.ndarray:
+    """Replace each 00 UTC frame by the mean of 23 and 01 UTC.
+
+    The reference the model learned restarts from the GFS at 00 UTC, so that hour jumps away from its
+    neighbours (about 5 K for one hour). A farmer needs a continuous night: left as is, the jump would
+    bring the frost onset forward to 19:00 local. Frames without both hourly neighbours stay as they are.
+    """
+    stamp = [datetime.strptime(str(t), "%Y%m%d%H") for t in times]
+    out = pred.copy()
+    hour = timedelta(hours=1)
+    for k in range(1, len(stamp) - 1):
+        if stamp[k].hour == 0 and stamp[k] - stamp[k - 1] == hour and stamp[k + 1] - stamp[k] == hour:
+            out[k] = (pred[k - 1] + pred[k + 1]) / 2
+    return out
+
+
 def local_times(times) -> list[datetime]:
     return [datetime.strptime(t, "%Y%m%d%H") + timedelta(hours=UTC_OFFSET) for t in times]
 
@@ -115,7 +131,7 @@ def place_reports(f: dict, local: list[datetime], static: dict, sigma: float) ->
 
 def run(start_date=None, end_date=None, hours=48, sigma=1.5, cache_path=None) -> dict:
     X, times = fetch_gfs(start_date, end_date, hours, cache_path)
-    pred = downscale(X, times)
+    pred = bridge_restart_hour(downscale(X, times), times)
     if not start_date:                         # drop the past hours used only as context
         now = datetime.utcnow().strftime("%Y%m%d%H")
         keep = np.array([t >= now for t in times])

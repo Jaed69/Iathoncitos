@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080" />
+<script src="vendor/gsap.min.js"></script>
+<style>
+@font-face{font-family:"Fraunces";src:url("fonts/Fraunces.woff2") format("woff2");font-weight:400 700;font-style:normal}
+@font-face{font-family:"Figtree";src:url("fonts/Figtree.woff2") format("woff2");font-weight:400 700;font-style:normal}
+:root{--ink:#1B2140;--paper:#F7F3EA;--gold:#E9B13A;--frost:#9CC3EE;--frost2:#4E8FD0;--ember:#D9512C;--green:#2F6B4F;--mute:#B9BDD0;
+ --display:"Fraunces",Georgia,serif;--text:"Figtree",system-ui,sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--ink)}
+#root{position:relative;width:1920px;height:1080px;background:var(--ink);color:var(--paper);font-family:var(--text);overflow:hidden}
+.scene{position:absolute;inset:0}
+.abs{position:absolute}
+h1,h2,.d{font-family:var(--display);font-weight:600;letter-spacing:-0.01em;line-height:1.08}
+.gold{color:var(--gold)}.ember{color:var(--ember)}.frost{color:var(--frost)}
+.t{font-family:var(--text);font-weight:500}
+/* s1 */
+#s1 .big{left:160px;top:310px;width:1500px;font-size:96px}
+#s1 .src{left:160px;top:780px;font-size:30px;letter-spacing:.22em;color:var(--mute);font-weight:600}
+/* map */
+#map canvas{position:absolute;left:1180px;top:100px;width:560px;height:880px}
+#map .cap{position:absolute;left:1180px;top:48px;width:560px;font-size:28px;color:var(--mute);font-weight:600;letter-spacing:.08em}
+#map .cap span{position:absolute;left:0;top:0;white-space:nowrap}
+#map .legend{position:absolute;left:1180px;top:996px;width:560px;font-size:24px;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:16px}
+#map .legend i{flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#4E8FD0,#9CC3EE,#F7F3EA,#E9B13A,#D9512C)}
+.mt{position:absolute;left:150px;width:900px}
+#m2h{top:250px;font-size:84px}
+#m2c{top:640px;font-size:46px;line-height:1.3}
+#m3h{top:250px;font-size:84px}
+#m3c{top:590px;font-size:110px;line-height:1.05;color:var(--gold)}
+/* phone */
+#s4 .lead{left:150px;top:420px;width:760px;font-size:72px}
+#phone{left:1040px;top:60px;width:560px;height:960px;border-radius:72px;background:#0d1020;padding:16px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+#screen{position:relative;width:100%;height:100%;border-radius:58px;background:var(--paper);overflow:hidden;color:var(--ink)}
+#screen .bar{position:absolute;left:36px;top:44px;display:flex;align-items:center;gap:14px;font-family:var(--display);font-weight:600;font-size:34px}
+#screen .bar svg{width:52px;height:52px}
+#card{position:absolute;left:28px;right:28px;top:150px;height:560px;border-radius:36px;background:var(--ink);color:var(--paper);padding:36px 34px}
+#card .ej{position:absolute;right:26px;top:22px;font-size:28px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);border:2px solid var(--gold);border-radius:20px;padding:3px 14px;font-weight:600}
+#card .a{font-size:32px;color:var(--frost);font-weight:600;margin-top:34px}
+#card .b{font-family:var(--display);font-weight:600;font-size:68px;line-height:1.05;margin-top:18px}
+#card .c{font-size:36px;line-height:1.25;margin-top:26px;font-weight:500}
+#card .c b{color:var(--gold);font-weight:700}
+#card .e{font-size:33px;line-height:1.25;margin-top:28px;color:var(--mute);font-weight:500}
+#btn{position:absolute;left:28px;right:28px;top:752px;height:110px;border-radius:30px;background:var(--green);color:var(--paper);font-weight:700;font-size:36px;display:flex;align-items:center;justify-content:center}
+/* s5 */
+#s5 .h{left:150px;top:90px;font-size:130px}
+#s5 .sub{left:150px;top:300px;font-size:40px;color:var(--mute);font-weight:500}
+.row{position:absolute;left:150px;width:1620px}
+.row .l{font-size:46px;font-weight:600;margin-bottom:18px}
+.row .bar{height:92px;border-radius:12px;transform-origin:left center}
+#r1{top:400px}#r1 .bar{width:1620px;background:#7C8196}
+#r2{top:630px}#r2 .bar{width:393px;background:var(--gold)}
+#s5 .note{left:150px;top:900px;font-size:40px;color:var(--mute);font-weight:500}
+/* s6 */
+#flame{left:240px;top:250px;width:340px;height:480px}
+#s6 .h{left:700px;top:270px;width:1050px;font-size:96px}
+#s6 .n{left:700px;top:620px;width:1050px;font-size:52px;line-height:1.25;font-weight:500}
+#s6 .n b{font-family:var(--display);font-size:150px;color:var(--ember);display:block;line-height:1;font-weight:600}
+/* s7 */
+#s7 .logo{left:810px;top:110px;width:300px;height:300px}
+#s7 .nm{left:0;width:1920px;top:450px;text-align:center;font-size:132px}
+#s7 .tg{left:0;width:1920px;top:625px;text-align:center;font-size:52px;font-weight:500}
+#s7 .url{left:0;width:1920px;top:735px;text-align:center;font-size:48px;color:var(--gold);font-weight:700}
+#s7 .team{left:0;width:1920px;top:900px;text-align:center;font-size:32px;color:var(--mute);font-weight:500}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="logo" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#1B2140"/>
+  <circle cx="46" cy="17" r="6" fill="#E9B13A"/>
+  <path d="M6 50 22 23l7 10 7-13 22 30z" fill="#F7F3EA"/>
+  <path d="M22 23l7 10 7-13 5.5 12.4-5.5 4.6-6-5.5-7.5 6.5-5-6.2z" fill="#9CC3EE"/>
+  <path d="M6 50h52" stroke="#E9B13A" stroke-width="3.5" stroke-linecap="round"/>
+</symbol></defs></svg>
+
+<div id="root" data-composition-id="main" data-start="0" data-duration="47" data-width="1920" data-height="1080">
+
+<!-- 1 -->
+<div id="s1" class="scene clip" data-start="0" data-duration="5" data-track-index="0">
+  <svg class="abs" style="left:0;top:880px" width="1920" height="200" viewBox="0 0 1920 200"><path id="ridge1" d="M0 170 L260 120 L420 150 L700 60 L860 110 L1100 30 L1400 140 L1600 90 L1920 160" fill="none" stroke="#E9B13A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/></svg>
+  <h1 class="abs big d" id="s1a">En Áncash, <span class="gold">395 000</span> personas viven en riesgo alto de helada.</h1>
+  <div class="abs src t" id="s1b">CENEPRED</div>
+</div>
+
+<!-- 2 + 3 -->
+<div id="map" class="scene clip" data-start="5" data-duration="15" data-track-index="0">
+  <h2 id="m2h" class="mt d">El pronóstico global ve la cordillera así.</h2>
+  <p id="m2c" class="mt t">Una celda = <b class="gold">27 km</b>.<br>El valle y la puna salen iguales.</p>
+  <h2 id="m3h" class="mt d">Nuestro modelo lo lleva a <span class="gold" style="white-space:nowrap">3 km</span>.</h2>
+  <p id="m3c" class="mt d">81 veces<br>más detalle.</p>
+  <div class="cap t"><span id="cap1">PRONÓSTICO GLOBAL</span><span id="cap2">ALERTA CHACRA</span></div>
+  <canvas id="cv" width="560" height="880"></canvas>
+  <div class="legend t"><span>frío</span><i></i><span>cálido</span></div>
+</div>
+
+<!-- 4 -->
+<div id="s4" class="scene clip" data-start="20" data-duration="8" data-track-index="0">
+  <h2 class="abs lead d" id="s4a">Esto es lo que recibe cada caserío.</h2>
+  <div id="phone" class="abs"><div id="screen">
+    <div class="bar"><svg><use href="#logo"/></svg><span>Alerta Chacra</span></div>
+    <div id="card">
+      <span class="ej t">ejemplo</span>
+      <div class="a t" id="c1">Recuay · esta noche</div>
+      <div class="b" id="c2">Hiela desde las 2:00</div>
+      <div class="c t" id="c3"><b>5 horas</b> bajo cero entre 3 500 y 4 000 m</div>
+      <div class="e t" id="c4">Riega en la tarde y tapa los almácigos.</div>
+    </div>
+    <div id="btn" class="t">Compartir por WhatsApp</div>
+  </div></div>
+</div>
+
+<!-- 5 -->
+<div id="s5" class="scene clip" data-start="28" data-duration="7" data-track-index="0">
+  <h2 class="abs h d" id="s5h">¿Y acierta?</h2>
+  <div class="abs sub t" id="s5s">Error de temperatura de noche</div>
+  <div class="row" id="r1"><div class="l t" id="r1l">Pronóstico global: 3,5 °C</div><div class="bar" id="r1b"></div></div>
+  <div class="row" id="r2"><div class="l t gold" id="r2l">Alerta Chacra: 0,85 °C</div><div class="bar" id="r2b"></div></div>
+  <div class="abs note t" id="s5n">Medido en 15 días que el modelo no vio.</div>
+</div>
+
+<!-- 6 -->
+<div id="s6" class="scene clip" data-start="35" data-duration="6" data-track-index="0">
+  <svg id="flame" class="abs" viewBox="0 0 100 140">
+    <path id="fl1" d="M50 6C56 30 86 48 86 88c0 29-16 46-36 46S14 117 14 88c0-18 9-30 18-40 1 12 6 18 12 20C40 46 42 24 50 6z" fill="#D9512C"/>
+    <path id="fl2" d="M50 62c4 14 22 24 22 44 0 14-10 22-22 22s-22-8-22-22c0-10 6-17 11-22 1 7 4 10 8 11-2-12 0-23 3-33z" fill="#E9B13A"/>
+  </svg>
+  <h2 class="abs h d" id="s6h">También avisa cuándo no quemar.</h2>
+  <p class="abs n t" id="s6n"><b>396</b>incendios forestales en Áncash en 2024.</p>
+</div>
+
+<!-- 7 -->
+<div id="s7" class="scene clip" data-start="41" data-duration="6" data-track-index="0">
+  <svg class="abs logo" id="s7l"><use href="#logo"/></svg>
+  <h1 class="abs nm d" id="s7a">Alerta Chacra</h1>
+  <p class="abs tg t" id="s7b">Helada y quema, caserío por caserío.</p>
+  <p class="abs url t" id="s7c">jaed69.github.io/Iathoncitos</p>
+  <p class="abs team t" id="s7d">Equipo Iathoncitos · Hackathon IA PUCP 2026</p>
+</div>
+</div>
+
+<script>
+const tl = gsap.timeline({ paused: true });
+const E = "power3.out";
+function inn(sel, at, dur, y){ tl.fromTo(sel,{opacity:0,y:y==null?36:y},{opacity:1,y:0,duration:dur||0.9,ease:E},at); }
+function out(sel, at, dur){ tl.to(sel,{opacity:0,duration:dur||0.5,ease:"power2.in"},at); }
+
+// 1 (0-5)
+tl.fromTo("#ridge1",{strokeDasharray:3200,strokeDashoffset:3200},{strokeDashoffset:0,duration:4,ease:"power2.out"},0.2);
+inn("#s1a",0.4,1.2); inn("#s1b",1.8,0.9,16); out("#s1",4.5,0.5);
+
+// map (5-20) : canvas drawn as a pure function of absolute time
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const W=560,H=880,CC=13,CR=17,FC=35,FR=70;
+const stops=[[-8,[78,143,208]],[-2,[156,195,238]],[3,[247,243,234]],[7,[233,177,58]],[11,[217,81,44]]];
+function col(T){ T=Math.max(-8,Math.min(11,T)); for(let i=0;i<stops.length-1;i++){const a=stops[i],b=stops[i+1]; if(T<=b[0]){const f=(T-a[0])/(b[0]-a[0]); return [0,1,2].map(k=>Math.round(a[1][k]+(b[1][k]-a[1][k])*f));}} return stops[4][1]; }
+const rg=(d,w)=>Math.exp(-(d/w)*(d/w));
+function dist(u,v){ return (u-v)+0.05*Math.sin(v*11)+0.025*Math.sin(v*29+1); }
+function fineT(u,v){ const d=dist(u,v); return 9.5-17*rg(d,0.15)+2.4*Math.sin(u*38+v*15)*Math.cos(v*52-u*8)*(0.35+rg(d,0.3)); }
+function coarseT(u,v){ const d=(u-v); return 3.6-2.6*rg(d,0.55)+0.4*Math.sin(u*9+v*7); }
+function hash(i,j){ const s=Math.sin(i*127.1+j*311.7)*43758.5453; return s-Math.floor(s); }
+const cl=(x)=>Math.max(0,Math.min(1,x));
+function draw(t){
+  ctx.clearRect(0,0,W,H);
+  const cw=W/CC,ch=H/CR;
+  const r=cl((t-12.6)/3.4)*1.15;           // refinement progress
+  const coarseLines=cl(1-(r-0.15)/0.5);
+  for(let j=0;j<CR;j++)for(let i=0;i<CC;i++){
+    const a=cl((t-5.3-0.05*(i+j))/0.45); if(a<=0) continue;
+    const c=col(coarseT((i+.5)/CC,(j+.5)/CR));
+    ctx.fillStyle="rgba("+c+","+a+")";
+    const x0=Math.round(i*cw),y0=Math.round(j*ch),x1=Math.round((i+1)*cw),y1=Math.round((j+1)*ch);
+    const g=2*coarseLines+0.0;
+    ctx.fillRect(x0+g/2,y0+g/2,x1-x0-g,y1-y0-g);
+  }
+  if(r>0){
+    const fw=W/FC,fh=H/FR;
+    for(let j=0;j<FR;j++)for(let i=0;i<FC;i++){
+      const u=(i+.5)/FC,v=(j+.5)/FR;
+      const th=0.62*Math.min(Math.abs(u-v),1)+0.28*hash(i,j);
+      const a=cl((r-th)/0.08); if(a<=0) continue;
+      const c=col(fineT(u,v));
+      ctx.fillStyle="rgba("+c+","+a+")";
+      const x0=Math.round(i*fw),y0=Math.round(j*fh),x1=Math.round((i+1)*fw),y1=Math.round((j+1)*fh);
+      ctx.fillRect(x0,y0,x1-x0,y1-y0);
+    }
+  }
+}
+const clk={t:5};
+tl.to(clk,{t:20,duration:15,ease:"none",onUpdate:()=>draw(clk.t)},5);
+draw(5);
+inn("#cap1",5.2,0.8,0); out("#cap1",11.6,0.4); inn("#cap2",12.4,0.8,0);
+inn("#m2h",5.4,1.0); inn("#m2c",8.2,1.0); out("#m2h",11.4,0.5); out("#m2c",11.4,0.5);
+inn("#m3h",12.0,1.0); inn("#m3c",16.0,1.0,24);
+tl.fromTo("#map .legend",{opacity:0},{opacity:1,duration:0.8},6.2);
+out("#map",19.5,0.5);
+
+// 4 (20-28)
+tl.fromTo("#phone",{y:1100,opacity:1},{y:0,duration:1.3,ease:"power3.out"},20.2);
+inn("#s4a",20.8,1.0);
+inn("#c1",21.9,0.7,18); inn("#c2",22.8,0.8,18); inn("#c3",24.0,0.8,18); inn("#c4",25.0,0.8,18);
+tl.fromTo("#btn",{opacity:0,scale:.92},{opacity:1,scale:1,duration:0.7,ease:E,transformOrigin:"50% 50%"},26.0);
+out("#s4",27.5,0.5);
+
+// 5 (28-35)
+inn("#s5h",28.3,0.9); inn("#s5s",29.0,0.8,18);
+inn("#r1l",29.6,0.6,14); tl.fromTo("#r1b",{scaleX:0},{scaleX:1,duration:1.4,ease:E},29.8);
+inn("#r2l",31.2,0.6,14); tl.fromTo("#r2b",{scaleX:0},{scaleX:1,duration:1.0,ease:E},31.4);
+inn("#s5n",32.3,0.9,16); out("#s5",34.5,0.5);
+
+// 6 (35-41)
+tl.fromTo("#flame",{opacity:0,y:40,scale:.9},{opacity:1,y:0,scale:1,duration:1.0,ease:E,transformOrigin:"50% 100%"},35.3);
+tl.to("#fl1",{scaleY:1.06,scaleX:.97,duration:0.45,ease:"sine.inOut",yoyo:true,repeat:9,transformOrigin:"50% 100%"},36.2);
+tl.to("#fl2",{scaleY:.92,scaleX:1.04,duration:0.35,ease:"sine.inOut",yoyo:true,repeat:11,transformOrigin:"50% 100%"},36.2);
+inn("#s6h",35.6,1.0); inn("#s6n",37.4,1.0); out("#s6",40.5,0.5);
+
+// 7 (41-47)
+tl.fromTo("#s7l",{opacity:0,scale:.85},{opacity:1,scale:1,duration:1.0,ease:E,transformOrigin:"50% 50%"},41.3);
+inn("#s7a",41.9,0.9); inn("#s7b",42.6,0.9,22); inn("#s7c",43.4,0.9,22); inn("#s7d",44.2,0.8,14);
+
+window.__timelines = window.__timelines || {};
+window.__timelines["main"] = tl;
+tl.seek(0);
+</script>
+</body>
+</html>

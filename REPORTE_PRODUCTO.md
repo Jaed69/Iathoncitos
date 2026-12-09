@@ -1,7 +1,7 @@
 # Reporte del producto · Iathoncitos
 
 **Integrantes:** Jhamil Brijan Peña Cárdenas, [Nombre 2], [Nombre 3], [Nombre 4]
-**Producto:** *Alerta Chacra 3 km* — sitio estático en `docs/` (GitHub Pages: `https://jaed69.github.io/Iathoncitos/` una vez activado; en local: `python -m http.server -d docs`)
+**Producto:** *Alerta Chacra* — https://jaed69.github.io/Iathoncitos/ (web instalable en el celular; en local: `python -m http.server -d docs`)
 **Video pitch:** [link]
 
 ---
@@ -34,14 +34,26 @@ Un aviso de helada y de quema **por caserío, por franja de altitud y por hora**
 
 Una app de clima muestra la temperatura de un punto, mientras que este producto dice **qué va a pasar y qué hacer** (avisos orientados al impacto). Separa además el fondo del valle de la puna, algo que el GFS a 27 km no ve. Tiene tres diferencias que no hemos encontrado juntas en otro servicio de la zona:
 
-1. **Verificación pública.** La pestaña "¿Qué tan bien acierta?" compara el modelo con el GFS en días que el modelo no vio. El usuario sabe cuánto confiar y la "confianza" de cada mensaje sale de ese error medido.
+1. **Verificación pública.** La sección "¿Y acierta?" compara el modelo con el GFS en días que el modelo no vio. El usuario sabe cuánto confiar y la "confianza" de cada mensaje sale de ese error medido.
 2. **Pensado para la última milla.** Son mensajes cortos, con una acción, en lenguaje simple y con un botón para compartir por WhatsApp, que es como llegan los avisos en el campo (el 95 % de los hogares de Áncash tiene celular). Lo retransmite el promotor de cada comunidad, el mecanismo con mejor evidencia para que la gente actúe según la investigación que revisamos. No usamos puntos ni rankings: la gamificación tiene efectos pequeños que se diluyen en semanas.
 3. **Complementa a SENAMHI.** Cada mensaje remite a SENAMHI como fuente oficial. El producto baja su escala, no la reemplaza.
+
+### La marca
+
+- **Nombre.** *Alerta Chacra*: la chacra es la parcela de la familia, y a esa escala llega el aviso.
+- **Historia.** El aviso de helada que llega al campo dice "Áncash" o "sierra central"; la helada cae en una ladera, a 3 800 m, a las dos de la mañana. El pronóstico global mide la cordillera con cuadros de 27 km, y para él el fondo del valle y la puna son el mismo lugar. Alerta Chacra cierra ese hueco entre el aviso y la chacra.
+- **Logo.** Los dos picos son el Huascarán, la línea dorada es la chacra y el punto dorado es el aviso que llega a tiempo (`docs/assets/logo.svg`).
+- **Voz.** De usted, frases cortas, primero la respuesta y después el dato: "Va a helar", "Riegue la chacra en la tarde". Sin tecnicismos en la pantalla principal; los números del modelo están en "¿Y acierta?".
+- **Colores y letra.** Azul noche (#1B2140), papel (#F7F3EA) y dorado de ichu (#E9B13A); azules para la helada y del verde al rojo para la quema. Títulos en Fraunces y texto en Figtree.
+
+### Cómo se usa
+
+La primera pantalla responde una sola pregunta: **¿hiela esta noche en su chacra?** La persona elige su pueblo (o toca "Cerca de mí") y ve el veredicto, la mínima, la hora en que empieza a helar, cuántas horas dura, qué hacer y un botón para enviarlo por WhatsApp con el enlace de su pueblo. Debajo está el peligro de quema hora por hora y la temperatura de las próximas 48 horas. El sitio recuerda el pueblo, se instala en el celular como una app y guarda el último pronóstico para leerlo sin señal. Para el video hay una animación de 47 s hecha con HyperFrames en `pitch/alerta-chacra.mp4`.
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
 1. **GFS.** `app/gfs_forecast.py` descarga de Open-Meteo el GFS de las próximas 48 horas, más 4 horas pasadas para la ventana del modelo. En modo repetición descarga el archivo histórico del mismo GFS.
-2. **Modelo.** `app/forecast.py` carga los **mismos pesos de la submission** (`models/`, con `downscaling.ensemble.load`) y genera mapas horarios de 70×35 píxeles de humedad, temperatura y viento.
+2. **Modelo.** `app/forecast.py` carga los **mismos pesos de la submission** (`models/`, con `downscaling.ensemble.load`) y genera mapas horarios de 70×35 píxeles de humedad, temperatura y viento. El WRF con que se entrenó se reinicia a las 00 UTC y esa hora salta unos 5 °C respecto de sus vecinas; el producto la reemplaza por el promedio de las 23 y las 01 UTC para que la noche sea continua (`bridge_restart_hour`). La submission de Kaggle no lleva ese ajuste.
 3. **Índices** (`app/indices.py`). Calcula la helada por niveles (≤ 2, 0, −2, −5 °C), el índice de Fosberg para quemas (solo usa temperatura, humedad y viento), la sensación térmica y el punto de rocío. Las reglas de aviso se calibraron en la validación de junio, porque el modelo suaviza los extremos: avisa helada desde +0,5 °C pronosticados.
 4. **Por pueblo** (`app/places.py`, `app/alerts.py`). Para 22 pueblos y 3 zonas de montaña resume cada noche (mínima, hora de inicio, horas de helada, probabilidad) en su píxel y en cada franja de 500 m de altitud a 10 km a la redonda. También resume cada día (peligro de quema, horas de menor riesgo). Los mensajes salen de plantillas fijas: ningún modelo de lenguaje redacta pronósticos.
 5. **Publicación.** `app/build.py` escribe JSON en `docs/data/`. El sitio estático los dibuja sobre un mapa con Leaflet. Un workflow de GitHub Actions (`.github/workflows/forecast.yml`) repite todo cada 6 horas en CPU y publica en GitHub Pages, sin servidor de inferencia.

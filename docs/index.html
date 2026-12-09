@@ -2,93 +2,179 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Alerta Chacra 3 km</title>
-  <meta name="description" content="Alertas de helada y de peligro de quema a 3 km para la Cordillera Blanca y Conchucos (Áncash), hora por hora, 48 horas adelante.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Alerta Chacra · ¿Hiela esta noche en su chacra?</title>
+  <meta name="description" content="Aviso de helada y de peligro de quema para cada pueblo de la Cordillera Blanca y Conchucos (Áncash): a qué hora empieza, cuánto dura y qué hacer. Gratis, 48 horas adelante.">
+  <meta name="theme-color" content="#1B2140">
+  <meta property="og:title" content="Alerta Chacra · ¿Hiela esta noche en su chacra?">
+  <meta property="og:description" content="Helada y peligro de quema, pueblo por pueblo, hora por hora. Cordillera Blanca y Conchucos, Áncash.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://jaed69.github.io/Iathoncitos/assets/share.png">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-  <link rel="stylesheet" href="style.css?v=2">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <h1>Alerta Chacra <span>3 km</span></h1>
-      <p>Helada y peligro de quema, caserío por caserío · Cordillera Blanca y Conchucos (Áncash)</p>
-    </div>
-    <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="mapa" role="tab">Mapa y alertas</button>
-      <button class="tab" data-tab="verificacion" role="tab">¿Qué tan bien acierta?</button>
-      <button class="tab" data-tab="como" role="tab">Cómo funciona</button>
+  <a class="skip" href="#hoy">Ir al aviso de mi pueblo</a>
+
+  <header class="bar">
+    <a class="brand" href="#hoy" aria-label="Alerta Chacra, inicio">
+      <img src="assets/logo.svg" width="36" height="36" alt="">
+      <span>Alerta Chacra</span>
+    </a>
+    <nav class="nav" aria-label="Secciones">
+      <a href="#hoy">Mi pueblo</a>
+      <a href="#mapa">Mapa</a>
+      <a href="#pueblos">Pueblos</a>
+      <a href="#acierta">¿Acierta?</a>
+      <a href="#historia">Historia</a>
     </nav>
   </header>
 
   <main>
-    <section id="mapa" class="panel active">
-      <div class="controls">
-        <label>Pronóstico
-          <select id="scenario"><option value="live">En vivo (próximas 48 h)</option></select>
-        </label>
-        <label>Capa
-          <select id="layer">
-            <option value="frost">Helada: mínima de la noche</option>
-            <option value="burn">Peligro de quema: máximo del día</option>
-            <option value="t">Temperatura por hora</option>
-            <option value="rh">Humedad por hora</option>
-            <option value="wind">Viento por hora</option>
-          </select>
-        </label>
-        <label class="grow">Momento
-          <select id="when"></select>
-        </label>
-        <span id="status" class="status" aria-live="polite">Cargando…</span>
+    <section id="hoy" class="hero">
+      <div class="wrap">
+        <p class="eyebrow">Cordillera Blanca y Conchucos · Áncash</p>
+        <h1>¿Hiela esta noche en su chacra?</h1>
+        <p class="lede">Elija su pueblo. Le decimos a qué hora empieza la helada, cuánto dura y qué hacer, y en qué horas es peligroso quemar.</p>
+
+        <div class="picker">
+          <label for="place">Su pueblo</label>
+          <div class="picker-row">
+            <select id="place"></select>
+            <button id="near" class="btn ghost" type="button">Cerca de mí</button>
+          </div>
+        </div>
+
+        <div id="replay-banner" class="banner" hidden></div>
+
+        <div class="cards">
+          <article class="card verdict" id="frost-card" aria-live="polite">
+            <div class="card-head">
+              <span class="kicker">Helada</span>
+              <div id="night-tabs" class="seg" role="tablist" aria-label="Noche"></div>
+            </div>
+            <div id="frost-body"><p class="loading">Cargando el pronóstico…</p></div>
+          </article>
+
+          <article class="card" id="burn-card">
+            <div class="card-head">
+              <span class="kicker">Quema de pastos y rastrojos</span>
+              <div id="day-tabs" class="seg" role="tablist" aria-label="Día"></div>
+            </div>
+            <div id="burn-body"></div>
+          </article>
+        </div>
+
+        <article class="card chart-card">
+          <div class="card-head"><span class="kicker" id="chart-title">Temperatura hora por hora</span></div>
+          <div id="chart"></div>
+        </article>
+
+        <p id="season" class="season" hidden></p>
+        <p id="status" class="status" aria-live="polite"></p>
       </div>
-      <div class="layout">
+      <svg class="ridge" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0 120V84l120-34 90 26 130-58 110 46 80-30 150 52 100-64 70 28 120-50 140 62 110-36 120 44 100-30v80z"/>
+      </svg>
+    </section>
+
+    <section id="mapa" class="section">
+      <div class="wrap">
+        <h2>El mapa, a 3 km</h2>
+        <p class="sub">Cada cuadro mide 3 km. Toque un pueblo o cualquier punto del mapa.</p>
+        <div id="layers" class="chips" role="tablist" aria-label="Capa del mapa">
+          <button class="chipbtn on" data-layer="frost" type="button">Helada</button>
+          <button class="chipbtn" data-layer="burn" type="button">Quema</button>
+          <button class="chipbtn" data-layer="t" type="button">Temperatura</button>
+          <button class="chipbtn" data-layer="rh" type="button">Humedad</button>
+          <button class="chipbtn" data-layer="wind" type="button">Viento</button>
+        </div>
+        <div class="when">
+          <div id="when-chips" class="chips"></div>
+          <div id="when-range" class="range" hidden>
+            <input id="hour" type="range" min="0" max="0" value="0" aria-label="Hora del pronóstico">
+            <output id="hour-label" for="hour"></output>
+          </div>
+        </div>
         <div class="mapwrap">
           <div id="map"></div>
           <div id="legend" class="legend"></div>
         </div>
-        <aside class="side">
-          <div id="detail" class="detail" hidden></div>
-          <h2>Pueblos y zonas</h2>
-          <p class="hint">Ordenados por la alerta más fuerte. Toca uno para ver el mensaje y compartirlo.</p>
-          <ul id="places" class="places"></ul>
-        </aside>
       </div>
     </section>
 
-    <section id="verificacion" class="panel">
-      <h2>Verificación pública del modelo</h2>
-      <p id="ver-intro" class="lead"></p>
-      <div id="ver-tables"></div>
-      <p class="note">Detección de helada: cada hora de noche (18:00–09:00) y cada píxel de 3 km por debajo de 4 500 m es un caso.
-        <b>Detección</b> = de las horas que de verdad helaron, cuántas avisó el pronóstico. <b>Falsas alarmas</b> = de los avisos, cuántos no helaron.
-        <b>Índice de acierto</b> (CSI) combina ambos: 1 es perfecto.</p>
+    <section id="pueblos" class="section alt">
+      <div class="wrap">
+        <h2>Todos los pueblos</h2>
+        <p class="sub">Primero los que tienen el aviso más fuerte. Toque uno para ver su aviso.</p>
+        <ul id="places" class="places"></ul>
+        <button id="more-places" class="btn plain more-places" type="button" hidden>Ver todos los pueblos</button>
+      </div>
     </section>
 
-    <section id="como" class="panel prose">
-      <h2>Cómo funciona</h2>
-      <ol>
-        <li><b>Pronóstico global.</b> Cada 6 horas se descarga el pronóstico GFS (27 km) de Open-Meteo para la región.</li>
-        <li><b>Nuestro modelo a 3 km.</b> El mismo modelo que enviamos a la competencia de Kaggle (una base lineal más 8 redes U-Net que usan el relieve) convierte ese pronóstico en mapas de 3 km de temperatura, humedad y viento, hora por hora.</li>
-        <li><b>Helada.</b> Para cada pueblo se miran sus chacras y pastos por franjas de altitud (hasta 4 500 m, en un radio de 10 km). Se avisa a qué hora empieza la helada, cuántas horas dura y qué hacer. Niveles: vigilancia (≤ 2 °C), helada (≤ 0 °C), helada fuerte (≤ −2 °C, daño a papa), helada severa (≤ −5 °C).</li>
-        <li><b>Quema.</b> El índice de Fosberg combina temperatura, humedad y viento y estima qué tan fácil se escapa un fuego. Se avisa el peligro del día y en qué horas sería menos riesgoso.</li>
-        <li><b>Confianza.</b> Sale del error real del modelo en días que no vio (pestaña de verificación).</li>
-        <li><b>Último tramo.</b> Cada alerta es un mensaje corto con la acción a tomar, listo para que el promotor o la municipalidad lo comparta por WhatsApp.</li>
-      </ol>
-      <h3>Lo que no hace</h3>
-      <ul>
-        <li>No pronostica lluvia ni nieve: el índice de quema no sabe si los pastos están mojados.</li>
-        <li>Cada píxel promedia 3 km: en hondonadas y fondos de quebrada la helada puede ser más fuerte.</li>
-        <li>No reemplaza los avisos oficiales de SENAMHI.</li>
-      </ul>
+    <section id="acierta" class="section">
+      <div class="wrap">
+        <h2>¿Y acierta?</h2>
+        <p class="sub" id="ver-intro"></p>
+        <div id="ver-stats" class="stats"></div>
+        <details class="more">
+          <summary>Ver las tablas completas</summary>
+          <div id="ver-tables"></div>
+          <p class="note">Cada hora de noche (18:00 a 09:00) y cada cuadro de 3 km por debajo de 4 500 m es un caso. <b>Detección</b>: de las horas que de verdad helaron, cuántas avisó el pronóstico. <b>Falsas alarmas</b>: de los avisos, cuántos no helaron. <b>Índice de acierto</b> (CSI): combina ambos; 1 es perfecto.</p>
+        </details>
+      </div>
+    </section>
+
+    <section id="historia" class="section dark">
+      <div class="wrap two">
+        <div>
+          <h2>Por qué existe</h2>
+          <p>El aviso de helada que llega al campo dice “Áncash” o “sierra central”. La helada cae en una ladera, a 3 800 metros, a las dos de la mañana.</p>
+          <p>Entre el aviso y la chacra hay un hueco. El pronóstico global mide la cordillera con cuadros de 27 km: para él, el fondo del valle y la puna son el mismo lugar.</p>
+          <p>Alerta Chacra cierra ese hueco. Un modelo entrenado con la cordillera lleva el pronóstico a cuadros de 3 km y lo convierte en un aviso corto, con la hora y la acción, listo para reenviar por WhatsApp.</p>
+          <p class="mark-note"><img src="assets/logo.svg" width="44" height="44" alt=""> Los dos picos son el Huascarán. La línea dorada es la chacra. El punto es el aviso que llega a tiempo.</p>
+        </div>
+        <div>
+          <h2>Cómo funciona</h2>
+          <ol class="steps">
+            <li><b>Cada 6 horas</b> baja el pronóstico global GFS (cuadros de 27 km) de Open-Meteo.</li>
+            <li><b>Nuestro modelo</b>, el mismo que compitió en Kaggle, lo lleva a 3 km usando el relieve: temperatura, humedad y viento, hora por hora, 48 horas adelante.</li>
+            <li><b>Helada:</b> mira las chacras y pastos de cada pueblo por franjas de altura, hasta 4 500 m. Niveles: vigilancia (2 °C o menos), helada (0 °C), fuerte (−2 °C, daña la papa) y severa (−5 °C).</li>
+            <li><b>Quema:</b> el índice de Fosberg junta temperatura, humedad y viento y dice qué tan fácil se escapa un fuego, hora por hora.</li>
+            <li><b>El aviso</b> sale en palabras simples, con lo que hay que hacer, para que el promotor o la municipalidad lo comparta.</li>
+          </ol>
+          <h3>Lo que no hace</h3>
+          <ul class="limits">
+            <li>No pronostica lluvia ni nieve: el aviso de quema no sabe si el pasto está mojado.</li>
+            <li>Cada cuadro promedia 3 km. En hondonadas y fondos de quebrada la helada puede ser más fuerte.</li>
+            <li>No reemplaza los avisos oficiales de <a href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">SENAMHI</a>.</li>
+          </ul>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="foot">
-    <span id="meta"></span>
-    <span>Equipo Iathoncitos · Hackathon IA PUCP 2026 · Avisos oficiales: <a href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">SENAMHI</a></span>
+    <div class="wrap">
+      <span id="meta"></span>
+      <span>Equipo Iathoncitos · Hackathon IA PUCP 2026 · <a href="https://github.com/Jaed69/Iathoncitos" target="_blank" rel="noopener">Código abierto</a> · Mapa © OpenTopoMap, datos © OpenStreetMap</span>
+    </div>
   </footer>
 
+  <nav class="tabbar" aria-label="Secciones">
+    <a href="#hoy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Mi pueblo</a>
+    <a href="#mapa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg>Mapa</a>
+    <a href="#pueblos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Pueblos</a>
+    <a href="#acierta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg>¿Acierta?</a>
+  </nav>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
