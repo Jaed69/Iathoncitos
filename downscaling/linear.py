@@ -99,11 +99,42 @@ def predict_pixel_ols(coef: np.ndarray, Xi: np.ndarray) -> np.ndarray:
     return np.einsum("nrci,rciv->nrcv", Xi, coef[..., :4, :]) + coef[..., 4, :]
 
 
-def fit_linear_base(W, Xi, Y, times, lam: float = 1e4, tau_days: float | None = None) -> dict:
-    """Ridge for every hour (optionally recency-weighted) plus the hour-00 per-pixel OLS."""
+def fit_res00(frames: np.ndarray, resid: np.ndarray, lam: float) -> dict:
+    """Ridge of the hour-00 residual of the per-pixel OLS on the whole GFS frame (dual form, a few MB).
+
+    Hour 00 is the WRF initial condition. The per-pixel OLS only sees the 4 GFS values interpolated to the
+    pixel; the residual still depends on the surrounding GFS field (the interpolation WRF uses is not ours).
+    `lam` is relative to the mean diagonal of the Gram matrix.
+    """
+    A = frames.reshape(len(frames), -1).astype(np.float64)
+    mu, sd = A.mean(0), A.std(0) + 1e-9
+    A = (A - mu) / sd
+    K = A @ A.T
+    rm = resid.mean(0)
+    alpha = np.linalg.solve(K + lam * np.trace(K) / len(K) * np.eye(len(K)),
+                            (resid - rm).reshape(len(resid), -1).astype(np.float64))
+    return {"mu": mu.astype(np.float32), "sd": sd.astype(np.float32), "a": A.T.astype(np.float32),
+            "alpha": alpha.astype(np.float32), "rm": rm.astype(np.float32)}
+
+
+def predict_res00(model: dict, frames: np.ndarray) -> np.ndarray:
+    B = (frames.reshape(len(frames), -1) - model["mu"]) / model["sd"]
+    return ((B @ model["a"]) @ model["alpha"]).reshape((len(B),) + model["rm"].shape) + model["rm"]
+
+
+def fit_linear_base(W, Xi, Y, times, lam: float = 1e4, tau_days: float | None = None,
+                    res00_lam: float | None = None) -> dict:
+    """Ridge for every hour (optionally recency-weighted) plus the hour-00 per-pixel OLS.
+
+    `res00_lam` adds `fit_res00` on the centre frame of the (symmetric) window W; None keeps the OLS alone.
+    """
     h = data.hour(times)
-    return {"ridge": fit_ridge(W, Y, times, lam, recency_weights(times, tau_days)),
-            "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0])}
+    m = {"ridge": fit_ridge(W, Y, times, lam, recency_weights(times, tau_days)),
+         "ols00": fit_pixel_ols(Xi[h == 0], Y[h == 0]), "res00": None}
+    if res00_lam is not None:
+        resid = Y[h == 0] - predict_pixel_ols(m["ols00"], Xi[h == 0])
+        m["res00"] = fit_res00(W[h == 0][:, W.shape[1] // 2], resid, res00_lam)
+    return m
 
 
 def predict_linear_base(model: dict, W, Xi, times) -> np.ndarray:
@@ -111,6 +142,8 @@ def predict_linear_base(model: dict, W, Xi, times) -> np.ndarray:
     out = predict_ridge(model["ridge"], W, times)
     if (h == 0).any():
         out[h == 0] = predict_pixel_ols(model["ols00"], Xi[h == 0])
+        if model.get("res00") is not None:
+            out[h == 0] += predict_res00(model["res00"], W[h == 0][:, W.shape[1] // 2])
     return out
 
 

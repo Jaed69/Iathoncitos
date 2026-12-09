@@ -53,7 +53,7 @@ def path(name, seed, fold):
 def train_variant(d, name, seeds=(0,)):
     _, bb, over = VARIANTS[name]
     Y, t, static = d["Ytr"], d["ttr"], d["static"]
-    cfg = ensemble.member_config(dict(lags=L9, **over))
+    cfg = ensemble.member_config({**dict(lags=L9), **over})      # an override may replace the lags
     inp = pipeline.build_inputs(d["Xtr"], t, cfg)
     for fold, fit, val in data.folds(t):
         if fold not in FOLDS:
@@ -77,7 +77,7 @@ def train_variant(d, name, seeds=(0,)):
                 net = pipeline.fit_stage2(inp_fit, Y[fit], bf, static, cfg)
                 pred = pipeline.predict_stage2(net, inp_val, bv, static, cfg)
             else:
-                with pretrained.use(bb["arch"], bb.get("freeze_stages", 0), bb.get("enc_lr_mult", 0.25)):
+                with pretrained.use(bb["arch"], bb.get("freeze_stages", 0), bb.get("enc_lr_mult", 0.25), size=bb.get("size")):
                     net = pipeline.fit_stage2(inp_fit, Y[fit], bf, static, cfg, log=lambda s: print(s, flush=True))
                     pred = pipeline.predict_stage2(net, inp_val, bv, static, cfg)
             np.save(path(name, seed, fold), pred)

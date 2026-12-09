@@ -28,9 +28,10 @@ SIZE = (160, 96)        # backbone input for the 70x35 grid (multiple of 32)
 
 class PretrainedNet(DownscaleNet):
     def __init__(self, n_frames, static, grid, slope=None, wc=64, w=48, emb=32, n_map=16, drop=0.1, use_base=True,
-                 n_extra=0, n_ch=4, arch="resnet34", pretrained=True, freeze_stages=0):
+                 n_extra=0, n_ch=4, arch="resnet34", pretrained=True, freeze_stages=0, size=None):
         super().__init__(n_frames, static, grid, slope, wc=wc, w=w, emb=emb, n_map=n_map, drop=drop, use_base=use_base,
                          n_extra=n_extra, n_ch=n_ch)
+        self.size = tuple(size) if size else SIZE            # backbone input size (multiple of 32)
         for name in ("e1", "e2", "e3", "d2", "d1", "head"):          # the FiLM U-Net this class replaces
             delattr(self, name)
         cin_f = wc + (n_frames + n_extra) * n_ch + static.shape[0] + n_map + (4 if use_base else 0) + (2 if slope is not None else 0)
@@ -89,17 +90,17 @@ class PretrainedNet(DownscaleNet):
             up = (wf * self.slope).sum(1, keepdim=True)
             cross = wf[:, :1] * self.slope[:, 1:] - wf[:, 1:] * self.slope[:, :1]
             parts += [up, cross]
-        z = F.interpolate(torch.cat(parts, 1), size=SIZE, mode="bilinear", align_corners=False)
+        z = F.interpolate(torch.cat(parts, 1), size=self.size, mode="bilinear", align_corners=False)
         feats = self.encoder(z)
         u = feats[-1]
         for i in range(len(feats) - 2, -1, -1):
             u = self.dec[i](torch.cat([F.interpolate(u, size=feats[i].shape[-2:], mode="bilinear", align_corners=False), feats[i]], 1), e)
-        u = self.last(torch.cat([F.interpolate(u, size=SIZE, mode="bilinear", align_corners=False), self.skip0(z)], 1), e)
+        u = self.last(torch.cat([F.interpolate(u, size=self.size, mode="bilinear", align_corners=False), self.skip0(z)], 1), e)
         return F.interpolate(self.out(u), size=(70, 35), mode="bilinear", align_corners=False).permute(0, 2, 3, 1)
 
 
 @contextlib.contextmanager
-def use(arch: str, freeze_stages: int = 0, enc_lr_mult: float = 0.25, pretrained: bool = True):
+def use(arch: str, freeze_stages: int = 0, enc_lr_mult: float = 0.25, pretrained: bool = True, size=None):
     """Make `pipeline.fit_stage2` / `predict_stage2` build a PretrainedNet and train its backbone at enc_lr_mult x lr."""
     orig_make, orig_groups = pipeline.make_model, pipeline.param_groups
     want_weights = pretrained
@@ -109,7 +110,7 @@ def use(arch: str, freeze_stages: int = 0, enc_lr_mult: float = 0.25, pretrained
         return PretrainedNet(len(cfg.lags), net.static[0].cpu(), net.grid[0].cpu(), None if net.slope is None else net.slope[0].cpu(),
                              wc=cfg.wc, w=cfg.w, n_map=cfg.n_map, drop=cfg.drop, use_base=cfg.use_base,
                              n_extra=pipeline.n_extra(cfg), n_ch=net.cblocks[0].c1.in_channels // (len(cfg.lags) + pipeline.n_extra(cfg)),
-                             arch=arch, pretrained=pretrained and want_weights, freeze_stages=freeze_stages).to(dev)
+                             arch=arch, pretrained=pretrained and want_weights, freeze_stages=freeze_stages, size=size).to(dev)
 
     def groups(model, cfg):
         enc = {id(p) for p in model.encoder.parameters()}

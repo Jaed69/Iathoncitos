@@ -50,6 +50,7 @@ class Config:
     out_scale: str = "var"         # scale of the net output: one per variable ("var"), per pixel
                                    # ("pixel") or per pixel and hour ("pixel_hour")
     scored_weight: float = 1.0
+    rmse_loss: float = 0.0         # weight of a per-variable RMSE term on the normalised target (0 = the loss below only)
     arch: str | None = None        # timm backbone with public ImageNet weights as the fine encoder (pretrained.py)
     enc_lr_mult: float = 0.25      # learning rate of that backbone relative to `lr`
     ft_epochs: int = 0             # recency fine-tune after the fit: epochs on the newest samples (0 = off)
@@ -141,6 +142,18 @@ def param_groups(model, cfg: Config) -> list[dict]:
             {"params": [p for p in params if id(p) not in enc], "lr": cfg.lr}]
 
 
+def batch_loss(out, tb, rsd_h, swb, den, rmse_loss: float = 0.0):
+    """Sum over variables of RMSE_v / den_v in physical units (the metric); with `rmse_loss` = a > 0 it becomes
+    a * mean_v sqrt(mse_v + 1e-6) on the normalised target + (1 - a) * that. Sample weights act inside the MSE."""
+    w = swb[:, None, None, None]
+    err = (out * rsd_h - tb) ** 2 * w                                  # physical units
+    loss = (torch.sqrt(err.mean((0, 1, 2)) + 1e-8) / den).sum()
+    if rmse_loss > 0:
+        mse_v = ((out - tb / rsd_h) ** 2 * w).mean((0, 1, 2))
+        loss = rmse_loss * torch.sqrt(mse_v + 1e-6).mean() + (1 - rmse_loss) * loss
+    return loss
+
+
 def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None, sample_w=None) -> dict:
     """Train the residual U-Net on out-of-fold base predictions. Returns weights and statistics.
 
@@ -208,8 +221,7 @@ def fit_stage2(inp: dict, Y, oof, static, cfg: Config, log=None, on_epoch=None, 
                 xb = augment(xb, cfg, inp["i0"], len(cfg.lags))
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
                 out = model(xb, h[i], bb, wb)
-            err = (out.float() * rsd[h[i]] - tb) ** 2 * swb[:, None, None, None]     # physical units
-            loss = (torch.sqrt(err.mean((0, 1, 2)) + 1e-8) / den).sum()
+            loss = batch_loss(out.float(), tb, rsd[h[i]], swb, den, cfg.rmse_loss)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()

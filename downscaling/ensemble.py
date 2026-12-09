@@ -5,7 +5,7 @@ Members
   come from a second ridge that also sees the nonlinear wind channels (features.wind_channels).
 - nets: U-Nets that correct a simple base ("clim" = hourly climatology, "local" = climatology +
   per-pixel OLS on the interpolated GFS). Several seeds are averaged: the seed variance is large.
-  Four of them use a public ImageNet-pretrained backbone as encoder, for error diversity.
+  Seven of them use a public ImageNet-pretrained backbone as encoder, for error diversity.
 - hour 00 UTC always comes from the per-pixel OLS (it is the WRF initial condition).
 
 The same `predict` is used for the Kaggle submission and by the product (live GFS from Open-Meteo).
@@ -37,6 +37,9 @@ RIDGE_TAU = 40.0
 # wind are left alone: their biases do not transfer between folds. Forward on the folds (Jun 1-15 -> Jun 16-30):
 # +0.0035; public 0.50817 -> 0.51145. A correction that also depends on the GFS state scored better on the
 # folds but worse on the public leaderboard (0.50991): it extrapolates badly, so the offsets stay constant.
+# Hour 00 (the WRF initial condition): ridge of the residual of the per-pixel OLS on the whole GFS frame,
+# penalty relative to the mean Gram diagonal. Hour-00 normalised RMSE 0.143 -> 0.131 (jun1), 0.125 -> 0.109 (jun2).
+RES00_LAM = 1.0
 OFFSET_VARS = (0, 1)
 OFFSET_SHRINK = 0.8
 L5, L9 = (2, 1, 0, -1, -2), (4, 3, 2, 1, 0, -1, -2, -3, -4)
@@ -46,14 +49,17 @@ RECIPE = [
     ("local5", "local", dict(lags=L5), (0,)),
     ("local5wf", "local", dict(lags=L5, wind_feats=True), (1,)),
     ("local5day", "local", dict(lags=L5, day_ctx=True), (2,)),
-    ("local9", "local", dict(lags=L9), (0, 1, 2)),
+    ("local9", "local", dict(lags=L9), (0, 2)),
     ("clim9", "clim", dict(lags=L9, use_base=False), (0,)),
     ("clim9wf", "clim", dict(lags=L9, use_base=False, wind_feats=True), (1,)),
     # Fine encoder = a public ImageNet-pretrained backbone (pretrained.py). Weaker alone than local9, but their
     # errors correlate 0.88-0.93 with the other nets (0.95 among those): +0.0014 / +0.0029 on the June folds.
     ("cnx9", "local", dict(lags=L9, arch="convnext_nano"), (0, 1)),
     ("cnx9wf", "local", dict(lags=L9, arch="convnext_nano", wind_feats=True), (0,)),
-    ("reg9", "local", dict(lags=L9, arch="regnety_016"), (0,)),
+    ("reg9", "local", dict(lags=L9, arch="regnety_016"), (0, 1)),
+    # Two more backbone families, plus one scratch seed dropped: +0.0008 / +0.0015 over the 12 nets above.
+    ("r26d9", "local", dict(lags=L9, arch="resnet26d"), (0,)),
+    ("cnxt9", "local", dict(lags=L9, arch="convnext_tiny"), (0,)),
 ]
 NET_DEFAULTS = dict(epochs=20)
 
@@ -79,7 +85,8 @@ def fit(X, Y, times, static, recipe=RECIPE, log=print, wind_ridge: bool = True,
     inp5 = pipeline.build_inputs(X, times, cfg5)
     xi = pipeline.xi_of(inp5, static)
     art = {
-        "ridge": linear.fit_linear_base(pipeline.window_of(inp5, cfg5), xi, Y, times, cfg5.lam, tau_days=ridge_tau),
+        "ridge": linear.fit_linear_base(pipeline.window_of(inp5, cfg5), xi, Y, times, cfg5.lam, tau_days=ridge_tau,
+                                        res00_lam=RES00_LAM),
         "local": linear.fit_local_base(xi, Y, times),
         "yclim": data.climatology(Y, times),
         "static": static,
@@ -184,6 +191,8 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
         flat.update({f"winduv_{k}": v for k, v in _compress_ridge(art["ridge_uv"], WIND_RANK).items()})
     flat.update({f"local_{k}": v for k, v in art["local"].items()})
     flat.update(ols00=art["ridge"]["ols00"], yclim=art["yclim"])
+    if art["ridge"].get("res00") is not None:
+        flat.update({f"res00_{k}": v for k, v in art["ridge"]["res00"].items()})
     flat.update({f"static_{k}": v for k, v in art["static"].items()})
     as32 = lambda k, v: np.asarray(v) if k.startswith("static_") else np.asarray(v, np.float32)
     np.savez_compressed(os.path.join(folder, "linear.npz"), **{k: as32(k, v) for k, v in flat.items()})
@@ -203,7 +212,8 @@ def save(art: dict, folder: str, rank: int = RIDGE_RANK) -> None:
 
 def load(folder: str) -> dict:
     z = np.load(os.path.join(folder, "linear.npz"))
-    art = {"ridge": {"ridge": _expand_ridge(z, "ridge_"), "ols00": z["ols00"]},
+    res00 = {k[6:]: z[k] for k in z.files if k.startswith("res00_")} or None
+    art = {"ridge": {"ridge": _expand_ridge(z, "ridge_"), "ols00": z["ols00"], "res00": res00},
            "ridge_uv": _expand_ridge(z, "winduv_") if "winduv_coef_a" in z.files else None,
            "local": {k[6:]: z[k] for k in z.files if k.startswith("local_")}, "yclim": z["yclim"],
            "static": {k[7:]: z[k] for k in z.files if k.startswith("static_")}, "nets": []}

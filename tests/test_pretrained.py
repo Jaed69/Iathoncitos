@@ -84,3 +84,20 @@ def test_missing_pretrained_weights_fail_with_a_clear_message(monkeypatch):
     with pytest.raises(RuntimeError, match="ImageNet weights of resnet18"):
         pretrained.PretrainedNet(
             3, torch.randn(9, 70, 35), torch.rand(70, 35, 2), arch="resnet18", pretrained=True, wc=8, w=8, n_map=2)
+
+
+def test_backbone_input_size_is_a_parameter_and_the_default_stays_the_module_size():
+    assert _net("resnet18").size == pretrained.SIZE
+    net = _net("resnet18", size=(224, 128))
+    out = net(torch.randn(2, 3, 17, 13, 4), torch.tensor([0, 9]), torch.randn(2, 70, 35, 4), torch.randn(2, 2, 17, 13))
+    assert net.size == (224, 128) and out.shape == (2, 70, 35, 4)
+
+
+def test_use_hook_passes_the_backbone_size_to_the_net():
+    from downscaling import pipeline
+    static = _static()
+    cfg = pipeline.Config(wc=8, w=8, n_map=2)
+    with pretrained.use("convnext_atto", pretrained=False, size=(224, 128)):
+        assert pipeline.make_model(cfg, static, "cpu", pretrained=True).size == (224, 128)
+    with pretrained.use("convnext_atto", pretrained=False):
+        assert pipeline.make_model(cfg, static, "cpu", pretrained=True).size == pretrained.SIZE
