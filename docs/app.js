@@ -9,6 +9,7 @@ const $ = (id) => document.getElementById(id);
 const num = (x, d = 0) => x.toLocaleString("es", { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ICON_FROST = '<svg viewBox="0 0 24 24"><path d="M12 2v20M4 7l16 10M20 7 4 17M9 3.5l3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></svg>';
+const ICON_FIRE = '<svg viewBox="0 0 24 24"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-1.8.8-3 1.8-4 .4 1.6 1.2 2.4 2.2 2.6C10.6 9.200 11 6 12 3z"/></svg>';
 const ICON_OK = '<svg viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></svg>';
 const ICON_WA = '<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.6-1.2A9 9 0 1 0 12 3z"/></svg>';
 
@@ -150,6 +151,13 @@ function shareBlock(text, p) {
     <details class="msg"><summary>Leer el aviso completo</summary><pre>${esc(text)}</pre></details>`;
 }
 
+function swap(id) {                          // replay the short fade when a card changes its content
+  const el = $(id);
+  el.classList.remove("swap");
+  void el.offsetWidth;
+  el.classList.add("swap");
+}
+
 /* ---------- my town ---------- */
 function renderTabs() {
   const p = place();
@@ -172,16 +180,20 @@ function renderFrost() {
   const bands = n.bands.map((x) => `<li><i class="dot" style="background:${css(FROST_COLORS[x.tier])}"></i>
       <span class="b-name">${nb(cap(x.band))}</span><span class="b-val">${num(x.tmin, 1)} °C</span>
       <span class="b-lv">${D.meta.frost_names[x.tier]}</span></li>`).join("");
+  swap("frost-body");
+  $("frost-card").dataset.tier = tier;
   $("frost-body").innerHTML = `
-    <div class="verdict-line">
-      <span class="badge ${tier === 1 ? "light" : ""}" style="background:${color}">${tier ? ICON_FROST : ICON_OK}</span>
-      <div><h2>${FROST_HEAD[tier]}</h2>
-        <p class="where">${esc(p.name)} · noche del ${n.label}${tier ? " · " + nb(b.band) : ""}</p></div>
-    </div>
-    <div class="facts">
-      <div class="fact"><b>${num(b.tmin, 0)} °C</b><span>mínima</span></div>
-      <div class="fact"><b>${b.first_below0 || b.tmin_time}</b><span>${b.first_below0 ? "empieza a helar" : "hora más fría"}</span></div>
-      <div class="fact"><b>${b.hours_below0} h</b><span>bajo cero</span></div>
+    <div class="panel frost-${tier}">
+      <div class="verdict-line">
+        <span class="badge">${tier ? ICON_FROST : ICON_OK}</span>
+        <div><h2>${FROST_HEAD[tier]}</h2>
+          <p class="where">${esc(p.name)}, noche del ${n.label}${tier ? ", " + nb(b.band) : ""}</p></div>
+      </div>
+      <div class="facts">
+        <div class="fact"><b>${num(b.tmin, 0)} °C</b><span>mínima</span></div>
+        <div class="fact"><b>${b.first_below0 || b.tmin_time}</b><span>${b.first_below0 ? "empieza a helar" : "hora más fría"}</span></div>
+        <div class="fact"><b>${b.hours_below0} h</b><span>bajo cero</span></div>
+      </div>
     </div>
     ${advice ? `<p class="do">${esc(advice)}</p>` : ""}
     <ul class="bands">${bands}</ul>
@@ -192,8 +204,17 @@ function renderBurn() {
   const p = place(), d = p.days[dayIdx];
   if (!d) { $("burn-body").innerHTML = "<p>Este pronóstico no trae un día completo.</p>"; return; }
   const lines = d.message.split("\n").slice(1, -1);
+  swap("burn-body");
+  $("burn-card").dataset.level = d.level;
   $("burn-body").innerHTML = `
-    <div class="level"><i style="background:${css(BURN_COLORS[d.level])}"></i>Peligro ${D.meta.burn_names[d.level]}</div>
+    <div class="panel burn-${d.level}">
+      <div class="verdict-line">
+        <span class="badge">${ICON_FIRE}</span>
+        <div><h2>Peligro ${D.meta.burn_names[d.level]}</h2>
+          <p class="where">${esc(p.name)}, ${d.label}</p></div>
+      </div>
+    </div>
+    <p class="strip-title">Peligro hora por hora</p>
     <div class="strip" role="img" aria-label="Peligro por hora, de ${d.hours[0]} a ${d.hours.at(-1)}">
       ${d.hourly_level.map((lv, i) => `<i style="background:${css(BURN_COLORS[lv])}" title="${d.hours[i]}: ${D.meta.burn_names[lv]}"></i>`).join("")}
     </div>
@@ -213,7 +234,7 @@ function renderChart() {
   const p = place(), k = pixelIndex(p), hours = D.meta.hours;
   const t = D.hourly.t.map((g) => g[k] / 10);
   const small = window.innerWidth < 720;                     // a narrower drawing keeps the labels readable on a phone
-  const W = small ? 360 : 640, H = small ? 230 : 210, L0 = 34, R0 = 12, T0 = 16, B0 = 30;
+  const W = small ? 360 : 900, H = small ? 230 : 270, L0 = 34, R0 = 14, T0 = 16, B0 = 30;
   const lo = Math.floor(Math.min(...t, 0) - 1), hi = Math.ceil(Math.max(...t) + 1);
   const x = (i) => L0 + (W - L0 - R0) * i / (t.length - 1);
   const y = (v) => T0 + (H - T0 - B0) * (hi - v) / (hi - lo);
@@ -223,7 +244,7 @@ function renderChart() {
     const night = h >= 18 || h < 6;
     if (night && start === null) start = i;
     if ((!night || i === hh.length - 1) && start !== null) {
-      shade += `<rect x="${x(start)}" y="${T0}" width="${x(night ? i : i - 1) - x(start)}" height="${H - T0 - B0}" fill="#1B2140" opacity=".07"/>`;
+      shade += `<rect x="${x(start)}" y="${T0}" width="${x(night ? i : i - 1) - x(start)}" height="${H - T0 - B0}" fill="#1B2140" opacity=".06" rx="6"/>`;
       start = null;
     }
   });
@@ -232,10 +253,13 @@ function renderChart() {
   const yl = [lo, Math.round((lo + hi) / 2), hi].map((v) => `<text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end">${v}°</text>`).join("");
   $("chart-title").textContent = `Temperatura hora por hora en ${p.name} (${num(p.alt)} m)`;
   $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Temperatura de las próximas ${t.length} horas; mínima ${num(t[iMin], 1)} grados a las ${hours[iMin].slice(11)}">
+    <defs><linearGradient id="tfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E9B13A" stop-opacity=".30"/><stop offset="1" stop-color="#E9B13A" stop-opacity="0"/></linearGradient></defs>
     ${shade}
+    <rect x="${L0}" y="${y(0)}" width="${W - L0 - R0}" height="${Math.max(0, H - B0 - y(0))}" fill="#4E8FD0" opacity=".16"/>
+    <path d="M${x(0).toFixed(1)} ${H - B0}${t.map((v, i) => `L${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}L${x(t.length - 1).toFixed(1)} ${H - B0}Z" fill="url(#tfill)"/>
     <line x1="${L0}" x2="${W - R0}" y1="${y(0)}" y2="${y(0)}" stroke="#4E8FD0" stroke-width="1.5" stroke-dasharray="5 5"/>
     <text x="${W - R0}" y="${y(0) - 5}" text-anchor="end" style="fill:#2A66B0;font-weight:600">0 °C: hiela</text>
-    <path d="${t.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}" fill="none" stroke="#1B2140" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="${t.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}" fill="none" stroke="#1B2140" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${x(iMin)}" cy="${y(t[iMin])}" r="5" fill="#E9B13A" stroke="#1B2140" stroke-width="2"/>
     <text x="${Math.min(Math.max(x(iMin), L0 + 40), W - 60)}" y="${y(t[iMin]) + 20}" text-anchor="middle" style="fill:#1C2033;font-weight:600">${num(t[iMin], 1)} °C · ${hours[iMin].slice(11)}</text>
     ${yl}${ticks}</svg>`;

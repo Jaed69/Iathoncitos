@@ -1,5 +1,5 @@
 /* Alerta Chacra — keeps the last forecast readable without signal. Network first, cache as the fallback. */
-const CACHE = "alerta-chacra-v1";
+const CACHE = "alerta-chacra-v2";
 const SHELL = ["./", "style.css?v=3", "app.js?v=3", "assets/logo.svg", "data/live.json", "data/scenarios.json", "data/verification.json"];
 
 self.addEventListener("install", (e) => {
