@@ -2,7 +2,7 @@
 
 **Integrantes:** Jhamil Brijan Peña Cárdenas, Tatiana Samira Ñahue Ticona, Oscar Céspedes
 **Producto:** *Alerta Chacra* — https://jaed69.github.io/Iathoncitos/ (web instalable en el celular; en local: `python -m http.server -d docs`)
-**Video pitch:** https://github.com/Jaed69/Iathoncitos/blob/main/pitch/alerta-chacra.mp4
+**Video pitch:** https://youtu.be/dYVDQ8T0uVw
 
 ---
 
