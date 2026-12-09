@@ -1,41 +1,59 @@
-# Reporte del producto · [Nombre del equipo]
+# Reporte del producto · Iathoncitos
 
-> **Plantilla.** Copia este archivo a la raíz del repositorio de tu equipo y responde cada sección. Sé breve y concreto: 1 a 2 párrafos por pregunta, con números donde puedas. El jurado lo lee durante la preselección.
-
-**Integrantes:** [Nombre 1], [Nombre 2], [Nombre 3], [Nombre 4]
-**Producto:** [link al aplicativo o "se ejecuta en local, ver README"]
+**Integrantes:** Jhamil Brijan Peña Cárdenas, [Nombre 2], [Nombre 3], [Nombre 4]
+**Producto:** *Alerta Chacra 3 km* — sitio estático en `docs/` (GitHub Pages: `https://jaed69.github.io/Iathoncitos/` una vez activado; en local: `python -m http.server -d docs`)
 **Video pitch:** [link]
 
 ---
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-Describe tu modelo de downscaling: arquitectura (por ejemplo, CNN, U-Net, ConvLSTM, transformer), qué entradas usa (horas del GFS, relieve, variables extra creadas a partir de la data oficial), la función de pérdida y cómo validaste (qué corte temporal).
+Un ensamble de dos familias que se equivocan en cosas distintas. La **base lineal** es una regresión ridge multisalida (en forma dual) que lleva la ventana de 5 horas del GFS (t−2 a t+2, todas las celdas y variables) a cada píxel de 3 km. A eso se suma una regresión por píxel para la hora 00 UTC, cuando el WRF se reinicia desde el GFS, más una ridge sobre el campo completo del GFS que corrige el residuo de esa hora. Las **redes** son 14 U-Net condicionadas por la hora del día (FiLM); en 7 de ellas el encoder es una red pública preentrenada en ImageNet (ConvNeXt-nano y tiny, RegNetY-016, ResNet-26d, vía `timm`), que solas rinden menos pero se equivocan distinto y suman al promedio. Corrigen una base simple (climatología o regresión local por píxel) usando las ventanas de 5 y 9 horas del GFS, el relieve oficial (altura, pendientes, laplaciano, TPI, diferencia con la celda del GFS) y un mapa aprendido. Las recetas difieren en sus entradas (canales de viento, contexto de 24 h, base), no solo en la semilla, y se promedian sus pesos con EMA. La predicción final mezcla las redes y la base lineal con un peso por variable, y resta el sesgo medio de RH y T por hora medido en la validación de junio (reducido al 80 %).
+
+La pérdida es la métrica oficial: la suma de √MSE de cada variable dividida entre su denominador fijo. La validación fue temporal y siempre hacia adelante, nunca aleatoria: se entrena con todo lo anterior a un corte y se valida en las semanas siguientes (cortes en mayo, el 1 de junio y el 16 de junio), solo en las horas que evalúa Kaggle.
 
 | | |
 |---|---|
-| Arquitectura | |
-| Parámetros / tamaño de los pesos | |
-| Score en el leaderboard público | |
-| Score en tu validación local | |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | |
+| Arquitectura | Ridge sobre la ventana GFS (5 h) + OLS por píxel para las 00 UTC + residuo ridge a las 00 UTC + 14 U-Net con FiLM por hora (7 con encoder preentrenado de ImageNet), mezcla por variable + corrección por hora de RH y T |
+| Parámetros / tamaño de los pesos | ~1,5 M por U-Net propia (7 redes, 10,6 M) y 13–31 M por red con encoder preentrenado (7 redes, 130 M) + ridge comprimido (SVD de rango 600); 368 MB en `models/` (ningún archivo pasa de 65 MB) |
+| Score en el leaderboard público | 0,51456 |
+| Score en tu validación local | 0,4116 en la segunda quincena de junio (entrenado hasta el 15 de junio), sección 3 del notebook |
+| Tiempo de inferencia (24 horas de pronóstico) y hardware | ~8 s para 28 horas en CPU (AMD Ryzen AI 7 350, 8 hilos), sin GPU |
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
-¿Quién es tu usuario concreto (agricultor, guía de montaña, municipalidad…)? ¿Qué decisión/accion/etc toma hoy sin buena información y qué decide/toma/etc distinto con tu producto?
+Para las **familias agricultoras y ganaderas de altura** del Callejón de Huaylas y Conchucos, y para quienes les llevan la información: promotores comunitarios, oficinas municipales de gestión de riesgo y puestos de salud. CENEPRED ubica a unas **395 000 personas de Áncash en riesgo alto o muy alto de helada**, y a cerca de **102 000 productores** en distritos con riesgo para sus cultivos. Además, Áncash tuvo **396 incendios forestales en 2024**, casi todos originados en quemas de pastos que se escapan de control.
+
+Hoy esa familia recibe, si acaso, un aviso de SENAMHI por departamento o provincia. El aviso no dice si la helada llegará a sus chacras de 3 800 m ni a qué hora. Con el producto sabe **qué noche y a qué hora empieza la helada en su franja de altitud y cuántas horas dura**, y puede regar en la tarde, cubrir almácigos o guardar las crías. También sabe **en qué horas una quema tiene más peligro de escaparse**: el mensaje dice "no queme" en las horas de peligro alto y señala las horas de menor riesgo si de todas formas va a quemar.
 
 ## 3. ¿Cuál es la propuesta de valor del producto?
 
-En una o dos frases: qué gana el usuario al usar tu producto. Si puedes, cuantifícalo (tiempo, dinero, riesgo evitado, alcance).
+Un aviso de helada y de quema **por caserío, por franja de altitud y por hora**, con la acción concreta a tomar, listo para reenviar por WhatsApp. En días que el modelo no vio, su pronóstico de temperatura nocturna se equivoca en promedio **0,86 °C** (el GFS, 3,5 °C). Detecta las heladas con **la mitad de falsas alarmas** que el GFS corregido por altura: 45 % contra 92 %, con la misma tasa de detección (57 %).
 
 ## 4. ¿Por qué tu producto es diferente a algo usual?
 
-¿Qué lo distingue de una app de clima común o de un mapa con el pronóstico? ¿Qué hace que el usuario lo prefiera?
+Una app de clima muestra la temperatura de un punto, mientras que este producto dice **qué va a pasar y qué hacer** (avisos orientados al impacto). Separa además el fondo del valle de la puna, algo que el GFS a 27 km no ve. Tiene tres diferencias que no hemos encontrado juntas en otro servicio de la zona:
+
+1. **Verificación pública.** La pestaña "¿Qué tan bien acierta?" compara el modelo con el GFS en días que el modelo no vio. El usuario sabe cuánto confiar y la "confianza" de cada mensaje sale de ese error medido.
+2. **Pensado para la última milla.** Son mensajes cortos, con una acción, en lenguaje simple y con un botón para compartir por WhatsApp, que es como llegan los avisos en el campo (el 95 % de los hogares de Áncash tiene celular). Lo retransmite el promotor de cada comunidad, el mecanismo con mejor evidencia para que la gente actúe según la investigación que revisamos. No usamos puntos ni rankings: la gamificación tiene efectos pequeños que se diluyen en semanas.
+3. **Complementa a SENAMHI.** Cada mensaje remite a SENAMHI como fuente oficial. El producto baja su escala, no la reemplaza.
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-Explica el flujo de punta a punta: de dónde sale el GFS, cómo pasa por tu modelo y qué hace el producto con los mapas de 3 km. Si agregaste otras herramientas alrededor (LLM, traducción, alertas, otras fuentes de datos), di qué aporta cada una.
+1. **GFS.** `app/gfs_forecast.py` descarga de Open-Meteo el GFS de las próximas 48 horas, más 4 horas pasadas para la ventana del modelo. En modo repetición descarga el archivo histórico del mismo GFS.
+2. **Modelo.** `app/forecast.py` carga los **mismos pesos de la submission** (`models/`, con `downscaling.ensemble.load`) y genera mapas horarios de 70×35 píxeles de humedad, temperatura y viento.
+3. **Índices** (`app/indices.py`). Calcula la helada por niveles (≤ 2, 0, −2, −5 °C), el índice de Fosberg para quemas (solo usa temperatura, humedad y viento), la sensación térmica y el punto de rocío. Las reglas de aviso se calibraron en la validación de junio, porque el modelo suaviza los extremos: avisa helada desde +0,5 °C pronosticados.
+4. **Por pueblo** (`app/places.py`, `app/alerts.py`). Para 22 pueblos y 3 zonas de montaña resume cada noche (mínima, hora de inicio, horas de helada, probabilidad) en su píxel y en cada franja de 500 m de altitud a 10 km a la redonda. También resume cada día (peligro de quema, horas de menor riesgo). Los mensajes salen de plantillas fijas: ningún modelo de lenguaje redacta pronósticos.
+5. **Publicación.** `app/build.py` escribe JSON en `docs/data/`. El sitio estático los dibuja sobre un mapa con Leaflet. Un workflow de GitHub Actions (`.github/workflows/forecast.yml`) repite todo cada 6 horas en CPU y publica en GitHub Pages, sin servidor de inferencia.
 
 ## 6. Limitaciones y próximos pasos
 
-¿Dónde falla o es menos confiable tu modelo o tu producto (zonas, variables, horas)? ¿Que podrías agregarle al producto? ¿Qué harían con más tiempo?
+- **El modelo no pronostica lluvia.** El peligro de quema no sabe si los pastos están mojados, y en temporada de lluvias sobreestima el riesgo. **Suaviza los extremos:** en horas que helaron estaba +1,06 °C más caliente, por eso la regla de aviso está corrida 0,5 °C y aun así detecta el 57 % de las horas de helada. Cada píxel promedia 3 km: en hondonadas la helada es más fuerte, y en cumbres los valores no sirven (solo accesos y campamentos base).
+- **La verificación** usa dos semanas de junio de 2024 contra el WRF, no contra estaciones. Las coordenadas de los pueblos son aproximadas.
+- **En diciembre** (temporada de lluvias) el pronóstico en vivo casi no muestra heladas en zonas de cultivo. Por eso el sitio incluye repeticiones de la temporada seca de 2026, hechas con el mismo modelo y el GFS archivado de Open-Meteo.
+- **Próximos pasos:**
+  - Un bot de WhatsApp que envíe la alerta de la noche a las 17:00 y pregunte a la mañana siguiente "¿Heló anoche?", para medir el acierto con reportes reales.
+  - Audios en quechua de Áncash grabados por hablantes nativos.
+  - Verificación contra estaciones de SENAMHI.
+  - Más pueblos, a partir del padrón de centros poblados de INEI.
+  - Trabajar con las oficinas de riesgo de las municipalidades y con SENAMHI Huaraz.
