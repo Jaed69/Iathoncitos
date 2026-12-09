@@ -31,7 +31,7 @@ jobs:
           python-version: "3.12"
       - name: Install (CPU only)
         run: |
-          pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.15.0 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
           pip install numpy==2.5.5 pandas==3.1.1 scipy==1.18.1 requests==2.34.2 timm==1.0.31
       - name: Live forecast -> docs/data/live.json
         run: python -m app.build
