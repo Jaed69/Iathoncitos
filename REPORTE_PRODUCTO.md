@@ -1,6 +1,6 @@
 # Reporte del producto · Iathoncitos
 
-**Integrantes:** Jhamil Brijan Peña Cárdenas, [Nombre 2], [Nombre 3], [Nombre 4]
+**Integrantes:** Jhamil Brijan Peña Cárdenas, Tatiana Samira Ñahue Ticona, Oscar Céspedes
 **Producto:** *Alerta Chacra* — https://jaed69.github.io/Iathoncitos/ (web instalable en el celular; en local: `python -m http.server -d docs`)
 **Video pitch:** [link]
 
